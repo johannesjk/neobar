@@ -17,7 +17,7 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 | **Usage:** how much of your Claude limits is used | needs the optional module below |
 | **Word suggestions:** three words while you type, computed on your Mac | built, not yet tested in everyday apps |
 | **Now playing:** Spotify and Apple Music | built, not yet tested with real playback |
-| **YouTube Music** through a small Chrome extension | in progress |
+| **YouTube Music** through a small Chrome extension | built, not yet tested in real Chrome |
 
 Controls that other apps put on the Touch Bar keep working. While a NeoBar bar is open it covers them; close it and they are back.
 
@@ -51,6 +51,15 @@ Tools/claude-hooks/install.sh
 
 This adds a module to `~/.claude/skills/touchbar-usage`. It runs in every new Claude Code session and writes the reported limits (5 hours and week) to a local file. It reads no conversations. Remove it with `Tools/claude-hooks/uninstall.sh`.
 
+### Optional: YouTube Music
+
+1. Run `Tools/ytmusic-host/install.sh`. It adds a small helper in `~/Library/Application Support/NeoBar` and registers it with Chrome.
+2. Open `chrome://extensions` in the profile you use for YouTube Music and switch on Developer mode.
+3. Click "Load unpacked" and choose the `Extension` folder. Leave the folder where it is.
+4. Reload YouTube Music.
+
+The extension runs only on `music.youtube.com`. To remove it, run `Tools/ytmusic-host/uninstall.sh` and click "Remove" on `chrome://extensions`.
+
 ### Optional: hide the Siri button
 
 ```bash
@@ -63,7 +72,7 @@ Scripts/siri-button.sh hide
 
 1. If "Helligkeit und Lautstärke ausblenden" is ticked in the NeoBar menu, untick it.
 2. Choose "Beenden und Touch Bar zurückgeben" in the menu. All NeoBar items disappear at once.
-3. If you used them, run `Scripts/siri-button.sh show` and `Tools/claude-hooks/uninstall.sh`.
+3. If you used them, run `Scripts/siri-button.sh show` and `Tools/claude-hooks/uninstall.sh`, and remove the YouTube Music extension as described above.
 4. Move `NeoBar.app` to the Trash.
 
 NeoBar changes no system files.
@@ -73,7 +82,7 @@ NeoBar changes no system files.
 - What you type is never stored or logged. Suggestions come from Apple's dictionary service on your Mac.
 - Password fields and terminals are never read. You can switch suggestions off for any app.
 - From Claude's session files NeoBar takes only the status, not the conversation.
-- NeoBar itself makes no network requests.
+- NeoBar itself makes no network requests. The YouTube Music extension may load the cover image from the address the page supplies.
 
 ## Battery
 

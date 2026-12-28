@@ -19,7 +19,7 @@ public struct NowPlayingInfo: Equatable, Sendable {
 }
 
 @MainActor public protocol NowPlayingProviding: AnyObject {
-    /// nil when no supported music app is playing or paused. Browsers are never reported.
+    /// nil when no supported music app is playing or paused. Browsers are never reported, except YouTube Music through its own extension.
     var onChange: ((NowPlayingInfo?) -> Void)? { get set }
     /// Artwork for the current track, delivered separately because it can arrive later.
     var onArtwork: ((NSImage?) -> Void)? { get set }
