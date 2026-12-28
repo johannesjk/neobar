@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+build/
+*.app
+*.xcodeproj
+DerivedData/
+
+# Personal: original Touch Bar settings of this Mac
+backup/
+
+# Compiled measuring tool
+Tools/measure/measure
