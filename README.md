@@ -1,16 +1,105 @@
 # NeoBar
 
-A lightweight, native add-on for the MacBook Pro Touch Bar.
+A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.de.md)
 
-> **Work in progress.** Nothing here is ready to install yet.
+> **Early version.** It runs on a 13-inch MacBook Pro (M2) with macOS 26.6. Other Macs are untested.
 
-Planned for the first version:
+![The companion in all its moods, with sample numbers](Design/claude-figur.png)
 
-- Word suggestions that keep up with your typing, computed on your Mac
-- A compact now-playing display for Spotify and Apple Music
-- A small companion that shows what Claude is doing and how much of your usage limit is left
-- Next to no battery use while idle
+## What it does
 
-NeoBar adds its own items to the Touch Bar and changes no system files. Quit it, and the Touch Bar is back to normal.
+| Feature | State |
+|---|---|
+| **Companion:** a little flower pot that shows whether Claude is thinking, working, done or waiting for you. Tap opens the Claude app, long press opens the controls | works |
+| **Controls:** volume, media, brightness and screenshot in one bar | works; brightness needs Accessibility |
+| **Claude bar:** new chat, new Code session, stop, and one mark per running session while the Claude app is in front | works; stop is untested |
+| **Haptics:** the trackpad motor clicks when you tap the Touch Bar | works, can be switched off |
+| **Usage:** how much of your Claude limits is used | needs the optional module below |
+| **Word suggestions:** three words while you type, computed on your Mac | built, not yet tested in everyday apps |
+| **Now playing:** Spotify and Apple Music | built, not yet tested with real playback |
+| **YouTube Music** through a small Chrome extension | in progress |
 
-NeoBar is an independent project. It is not affiliated with or endorsed by Apple or Anthropic.
+Controls that other apps put on the Touch Bar keep working. While a NeoBar bar is open it covers them; close it and they are back.
+
+## Install
+
+You need macOS 26 and the Xcode Command Line Tools (`xcode-select --install`).
+
+```bash
+git clone https://github.com/johannesjk/neobar.git
+cd neobar
+Scripts/build-app.sh
+open build/NeoBar.app
+```
+
+NeoBar lives in the menu bar, where you find all settings.
+
+### Permissions
+
+| Permission | Used for | Without it |
+|---|---|---|
+| Accessibility | word suggestions, brightness, stop | those three are off |
+| Automation (Spotify, Music) | playback buttons, Apple Music artwork | title and artist still show |
+
+macOS ties permissions to the app's signature. After building a new version you have to grant them again.
+
+### Optional: usage numbers
+
+```bash
+Tools/claude-hooks/install.sh
+```
+
+This adds a module to `~/.claude/skills/touchbar-usage`. It runs in every new Claude Code session and writes the reported limits (5 hours and week) to a local file. It reads no conversations. Remove it with `Tools/claude-hooks/uninstall.sh`.
+
+### Optional: hide the Siri button
+
+```bash
+Scripts/siri-button.sh hide
+```
+
+`Scripts/siri-button.sh show` brings it back.
+
+## Undo everything
+
+1. If "Helligkeit und Lautstärke ausblenden" is ticked in the NeoBar menu, untick it.
+2. Choose "Beenden und Touch Bar zurückgeben" in the menu. All NeoBar items disappear at once.
+3. If you used them, run `Scripts/siri-button.sh show` and `Tools/claude-hooks/uninstall.sh`.
+4. Move `NeoBar.app` to the Trash.
+
+NeoBar changes no system files.
+
+## Privacy
+
+- What you type is never stored or logged. Suggestions come from Apple's dictionary service on your Mac.
+- Password fields and terminals are never read. You can switch suggestions off for any app.
+- From Claude's session files NeoBar takes only the status, not the conversation.
+- NeoBar itself makes no network requests.
+
+## Battery
+
+Low power use is a design goal: no polling, no endless animations. Idle, measured over 30 seconds on an M2: about 0.01 % CPU and 16 MB of memory. Typing has not been measured in the finished app yet. Measure it yourself:
+
+```bash
+Tools/measure/build.sh
+Tools/measure/measure -b idle -d 60 NeoBar
+```
+
+## Limits
+
+- NeoBar relies on private Apple interfaces, because there is no public way to add permanent Touch Bar items. It looks them up at run time and stays off if one is missing, but a macOS update can break it.
+- macOS offers one slot for such items, left of Apple's own buttons, 56 × 30 points in size.
+- Apple Podcasts offers no usable interface, so it is not supported.
+
+## Code
+
+| Folder | Content |
+|---|---|
+| `Sources/NeoBar` | the app: menu and wiring |
+| `Sources/TouchBarBridge`, `TouchBarUI` | private interfaces and everything visible |
+| `Sources/SuggestionEngine`, `TextMonitor` | word suggestions and reading the current word |
+| `Sources/NowPlaying`, `Extension`, `Tools/ytmusic-host` | music |
+| `Sources/ClaudeStatus`, `ClaudeCompanion`, `ClaudeActions` | Claude's status, the figure, the buttons |
+| `Sources/Haptics` | trackpad feedback |
+| `Tools/measure` | power measurement |
+
+NeoBar is an independent project. It is not affiliated with or endorsed by Apple or Anthropic. No licence has been chosen yet.

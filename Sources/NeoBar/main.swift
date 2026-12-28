@@ -1,0 +1,254 @@
+import AppKit
+import ClaudeActions
+import ClaudeCompanion
+import ClaudeStatus
+import Haptics
+import NowPlaying
+import Shared
+@preconcurrency import SuggestionEngine
+import TextMonitor
+import TouchBarUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let engine = SuggestionEngine()
+    private let monitor = TextMonitor()
+    private let presenter = TouchBarPresenter()
+    private let music = NowPlayingMonitor()
+    private let claudeStatus = ClaudeStatusMonitor()
+    private let companion = ClaudeCompanion()
+    private let actions = ClaudeActions()
+    private var availableActions: [ClaudeAction] = []
+    private var sessions: [ClaudeSessionInfo] = []
+    private let queue = DispatchQueue(label: "touchbar.suggestions", qos: .userInteractive)
+    private let defaults = UserDefaults.standard
+    private var statusItem: NSStatusItem!
+    private var current: TypingContext?
+    /// Newest context asked for; `current` is the one on display.
+    private var latest: TypingContext?
+    private var generation = 0
+    private var lastExternalApp: NSRunningApplication?
+
+    private var enabled: Bool {
+        get { defaults.object(forKey: "suggestionsEnabled") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "suggestionsEnabled") }
+    }
+    private var hapticsOn: Bool {
+        get { defaults.object(forKey: "haptics") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "haptics") }
+    }
+    private var blockedApps: Set<String> {
+        get { Set(defaults.stringArray(forKey: "blockedApps") ?? []) }
+        set {
+            defaults.set(newValue.sorted(), forKey: "blockedApps")
+            monitor.blockedBundleIDs = newValue
+        }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled",
+                                           accessibilityDescription: "NeoBar")
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+
+        presenter.onClaude = { [weak self] in self?.openClaude() }
+        presenter.onPick = { [weak self] word in
+            guard let self, let context = self.current else { return }
+            self.monitor.accept(word, replacing: context)
+        }
+        presenter.onTouch = { [weak self] feedback in
+            guard let self, self.hapticsOn else { return }
+            TrackpadHaptics.shared.tap(.strong)
+            // A second pulse sets the long press apart; there is no stronger single one.
+            if feedback == .longPress {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { TrackpadHaptics.shared.tap(.strong) }
+            }
+        }
+        presenter.onClaudeAction = { [weak self] id in self?.actions.perform(id) }
+        presenter.onPlayPause = { [weak self] in self?.music.togglePlayPause() }
+        presenter.onNext = { [weak self] in self?.music.next() }
+        presenter.onPrevious = { [weak self] in self?.music.previous() }
+        presenter.setCompanionView(companion.view)
+        presenter.install()
+
+        music.onChange = { [weak self] info in self?.presenter.showNowPlaying(info) }
+        music.onArtwork = { [weak self] image in self?.presenter.setArtwork(image) }
+        // Reached only through a tap on a music control.
+        music.onAutomationNeeded = { [weak self] status in
+            if status == .notDetermined { self?.music.requestAutomationAccess() }
+        }
+        music.start()
+
+        claudeStatus.onActivity = { [weak self] activity in self?.companion.setActivity(activity) }
+        claudeStatus.onUsage = { [weak self] usage in self?.companion.setUsage(usage) }
+        claudeStatus.onSessions = { [weak self] sessions in
+            guard let self else { return }
+            self.sessions = sessions
+            self.presenter.showSessions(sessions)
+            self.showActions()
+        }
+        claudeStatus.start()
+        actions.onActions = { [weak self] actions in
+            self?.availableActions = actions
+            self?.showActions()
+        }
+        actions.start()
+
+        engine.onLateResult = { [weak self] context in
+            DispatchQueue.main.async { self?.lateResult(for: context) }
+        }
+        monitor.blockedBundleIDs = blockedApps
+        monitor.onContext = { [weak self] context in self?.update(context) }
+        lastExternalApp = NSWorkspace.shared.frontmostApplication
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(appActivated(_:)),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        queue.async { [engine] in engine.warmUp() }
+        // Posted by macOS when an Accessibility permission changes; saves polling for it.
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(trustChanged),
+            name: Notification.Name("com.apple.accessibility.api"), object: nil)
+        if enabled { monitor.start() }
+    }
+
+    @objc private func trustChanged() {
+        // The new state is readable only a moment after the notification.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startIfAllowed() }
+    }
+
+    private func startIfAllowed() {
+        if enabled, monitor.isTrusted { monitor.start() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        monitor.stop()
+        music.stop()
+        claudeStatus.stop()
+        actions.stop()
+        TrackpadHaptics.shared.release()
+        presenter.uninstall()
+    }
+
+    @objc private func appActivated(_ note: Notification) {
+        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        lastExternalApp = app
+    }
+
+    private func update(_ context: TypingContext?) {
+        generation += 1
+        let mine = generation
+        guard let context else {
+            current = nil
+            latest = nil
+            presenter.showSuggestions([])
+            return
+        }
+        latest = context
+        compute(context, generation: mine)
+    }
+
+    private func compute(_ context: TypingContext, generation mine: Int) {
+        queue.async { [weak self, engine] in
+            let words = engine.suggestions(for: context, limit: 3)
+            DispatchQueue.main.async {
+                // A newer keystroke has already replaced this result.
+                guard let self, self.generation == mine else { return }
+                self.current = context
+                self.presenter.showSuggestions(words)
+            }
+        }
+    }
+
+    /// The system dictionary answered after the engine's time budget: ask again, now from the cache.
+    private func lateResult(for context: TypingContext) {
+        guard latest == context else { return }
+        compute(context, generation: generation)
+    }
+
+    /// "stop" sends Escape, which could also dismiss a permission prompt. So it is offered only
+    /// while Claude works and no session waits for an answer.
+    private func showActions() {
+        let working = sessions.contains { $0.activity == .thinking || $0.activity == .usingTool }
+        let waiting = sessions.contains { $0.activity == .waitingForUser }
+        presenter.showClaudeActions(availableActions.filter { $0.id != "stop" || (working && !waiting) })
+    }
+
+    private func openClaude() {
+        guard let url = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: "com.anthropic.claudefordesktop") else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        startIfAllowed()
+        if !monitor.isTrusted {
+            add(menu, "Bedienungshilfen freigeben …", #selector(requestTrust))
+            menu.addItem(.separator())
+        }
+        add(menu, "Wortvorschläge", #selector(toggleSuggestions)).state = enabled ? .on : .off
+        if let app = lastExternalApp, let id = app.bundleIdentifier {
+            let item = add(menu, "Vorschläge in \(app.localizedName ?? id)", #selector(toggleApp(_:)))
+            item.representedObject = id
+            item.state = blockedApps.contains(id) ? .off : .on
+        }
+        if TrackpadHaptics.shared.isSupported {
+            add(menu, "Vibration beim Antippen", #selector(toggleHaptics)).state = hapticsOn ? .on : .off
+        }
+        if ControlStripLayout.isAvailable {
+            add(menu, "Helligkeit und Lautstärke ausblenden", #selector(toggleStrip))
+                .state = ControlStripLayout.isCompact ? .on : .off
+        }
+        add(menu, "Musiksteuerung erlauben …", #selector(allowMusic))
+        add(menu, "Touch-Bar-Layout öffnen", #selector(openLayout))
+        menu.addItem(.separator())
+        add(menu, "Beenden und Touch Bar zurückgeben", #selector(quit))
+    }
+
+    @discardableResult
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+        return item
+    }
+
+    @objc private func requestTrust() { monitor.requestTrust() }
+    @objc private func toggleHaptics() { hapticsOn.toggle() }
+    @objc private func toggleStrip() {
+        guard ControlStripLayout.setCompact(!ControlStripLayout.isCompact) else { return }
+        // The new Control Strip does not know our button yet.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.presenter.uninstall()
+            self?.presenter.install()
+        }
+    }
+    @objc private func allowMusic() { music.requestAutomationAccess() }
+    @objc private func openLayout() { presenter.showLayout() }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc private func toggleSuggestions() {
+        enabled.toggle()
+        if enabled { monitor.start() } else { monitor.stop(); update(nil) }
+    }
+
+    @objc private func toggleApp(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        var apps = blockedApps
+        if apps.remove(id) == nil { apps.insert(id) }
+        blockedApps = apps
+        update(nil)
+    }
+}
+
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    // run() returns only at termination, so the weakly held delegate stays alive.
+    withExtendedLifetime(delegate) { app.run() }
+}

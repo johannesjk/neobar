@@ -1,0 +1,53 @@
+# NeoBar
+
+Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English version](README.md)
+
+> **Frühe Version.** Sie läuft auf einem 13-Zoll-MacBook-Pro (M2) mit macOS 26.6. Andere Macs sind ungetestet.
+
+## Was sie kann
+
+- **Männchen:** Ein kleiner Blumentopf zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet. Antippen öffnet die Claude-App, langes Drücken die Steuerung.
+- **Steuerung:** Lautstärke, Medien, Helligkeit und Screenshot in einer Leiste.
+- **Claude-Leiste:** Neuer Chat, neue Code-Sitzung, Stopp und ein Zeichen je laufender Sitzung, solange die Claude-App vorn ist. Stopp ist noch ungetestet.
+- **Vibration:** Der Motor im Trackpad klickt beim Antippen. Im Menü abschaltbar.
+- **Nutzung:** Zeigt, wie viel deiner Claude-Limits verbraucht ist. Braucht das Zusatzmodul unten.
+- **Wortvorschläge:** Drei Wörter beim Tippen, auf deinem Mac berechnet. Gebaut, im Alltag noch ungetestet.
+- **Musik:** Spotify und Apple Music. Gebaut, mit echter Wiedergabe noch ungetestet. YouTube Music ist in Arbeit.
+
+Touch-Bar-Tasten anderer Apps funktionieren weiter. Eine offene NeoBar-Leiste verdeckt sie, nach dem Schließen sind sie wieder da.
+
+## Installieren
+
+Du brauchst macOS 26 und die Xcode Command Line Tools (`xcode-select --install`).
+
+```bash
+git clone https://github.com/johannesjk/neobar.git
+cd neobar
+Scripts/build-app.sh
+open build/NeoBar.app
+```
+
+NeoBar sitzt oben in der Menüleiste, dort findest du alle Einstellungen.
+
+**Freigaben:** Wortvorschläge, Helligkeit und Stopp brauchen die Bedienungshilfen. Die Wiedergabetasten und das Cover aus Apple Music brauchen die Automation. Nach jedem Neubau musst du beides erneut erlauben.
+
+**Nutzungszahlen (optional):** `Tools/claude-hooks/install.sh` legt ein Modul in `~/.claude/skills/touchbar-usage` an. Es läuft in jeder neuen Claude-Code-Sitzung mit und schreibt nur die gemeldete Auslastung in eine lokale Datei. Entfernen: `Tools/claude-hooks/uninstall.sh`.
+
+**Siri-Knopf (optional):** `Scripts/siri-button.sh hide` blendet ihn aus, `Scripts/siri-button.sh show` holt ihn zurück.
+
+## Alles rückgängig machen
+
+1. Falls im NeoBar-Menü „Helligkeit und Lautstärke ausblenden“ angehakt ist, den Haken entfernen.
+2. Im Menü „Beenden und Touch Bar zurückgeben“ wählen. Alle NeoBar-Tasten verschwinden sofort.
+3. Falls benutzt: `Scripts/siri-button.sh show` und `Tools/claude-hooks/uninstall.sh` ausführen.
+4. `NeoBar.app` in den Papierkorb legen.
+
+NeoBar ändert keine Systemdateien.
+
+## Datenschutz, Strom und Grenzen
+
+- Was du tippst, wird nie gespeichert. Passwortfelder und Terminals werden nicht gelesen. NeoBar selbst stellt keine Netzwerkanfragen.
+- Im Leerlauf etwa 0,01 % CPU und 16 MB Speicher, gemessen über 30 Sekunden auf einem M2. Beim Tippen ist die fertige App noch nicht gemessen.
+- NeoBar nutzt inoffizielle Apple-Schnittstellen. Ein macOS-Update kann sie unbrauchbar machen.
+
+NeoBar ist ein unabhängiges Projekt und gehört weder zu Apple noch zu Anthropic. Eine Lizenz ist noch nicht festgelegt.

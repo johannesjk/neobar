@@ -1,0 +1,23 @@
+// swift-tools-version:6.0
+import PackageDescription
+
+let package = Package(
+    name: "NeoBar",
+    platforms: [.macOS("26.0")],
+    targets: [
+        .target(name: "Shared"),
+        .target(name: "SuggestionEngine", dependencies: ["Shared"]),
+        .target(name: "TextMonitor", dependencies: ["Shared"]),
+        .target(name: "NowPlaying", dependencies: ["Shared"]),
+        .target(name: "ClaudeStatus", dependencies: ["Shared"]),
+        .target(name: "ClaudeActions", dependencies: ["Shared"]),
+        .target(name: "ClaudeCompanion", dependencies: ["Shared"]),
+        .target(name: "Haptics", linkerSettings: [.linkedFramework("IOKit")]),
+        .target(name: "TouchBarBridge", linkerSettings: [.linkedFramework("AppKit")]),
+        .target(name: "TouchBarUI", dependencies: ["Shared", "TouchBarBridge"]),
+        .executableTarget(name: "NeoBar",
+                          dependencies: ["Shared", "SuggestionEngine", "TextMonitor", "NowPlaying", "ClaudeStatus", "ClaudeCompanion", "ClaudeActions", "Haptics", "TouchBarUI"]),
+        .testTarget(name: "SuggestionEngineTests", dependencies: ["SuggestionEngine"]),
+    ],
+    swiftLanguageModes: [.v5]
+)

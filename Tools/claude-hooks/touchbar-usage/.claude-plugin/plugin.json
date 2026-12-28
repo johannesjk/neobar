@@ -1,0 +1,5 @@
+{
+  "name": "touchbar-usage",
+  "version": "0.1.0",
+  "description": "Schreibt die von Claude gemeldete Auslastung (5 Stunden, Woche) in eine kleine Datei für die Touch Bar. Liest keine Gespräche."
+}

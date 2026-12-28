@@ -1,0 +1,112 @@
+import AppKit
+import Shared
+
+/// Buttons for the bar while the Claude desktop app is in front.
+///
+/// Uses only documented routes: `claude://` links, which open a new chat or session and at most prefill
+/// its prompt, and Esc, which stops the answer in the Code tab. Nothing here reads Claude's interface.
+@MainActor public final class ClaudeActions: ClaudeActionsProviding {
+    public var onActions: (([ClaudeAction]) -> Void)?
+
+    private enum Route {
+        case link(URL)
+        case escape
+    }
+
+    private nonisolated static let bundleID = "com.anthropic.claudefordesktop"
+
+    private static let entries: [(action: ClaudeAction, route: Route)] = [
+        (ClaudeAction(id: "stop", title: "Stopp", symbolName: "stop.fill"), .escape),
+        (ClaudeAction(id: "newChat", title: "Chat", symbolName: "square.and.pencil"),
+         .link(link("claude.ai"))),
+        (ClaudeAction(id: "newCode", title: "Code", symbolName: "chevron.left.forwardslash.chevron.right"),
+         .link(link("code"))),
+        (ClaudeAction(id: "newSummary", title: "Zusammenfassen", symbolName: "text.append"),
+         .link(link("claude.ai", prompt: "Fass das Folgende kurz zusammen: "))),
+        (ClaudeAction(id: "newExplain", title: "Erklären", symbolName: "lightbulb"),
+         .link(link("claude.ai", prompt: "Erklär das Folgende in einfachen Worten: "))),
+    ]
+
+    private var observer: NSObjectProtocol?
+    private var offered: [ClaudeAction] = []
+
+    public init() {}
+
+    public func start() {
+        guard observer == nil else { return }
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let isClaude = app?.bundleIdentifier == Self.bundleID
+            MainActor.assumeIsolated { self?.offer(isClaude) }
+        }
+        offer(Self.frontClaude() != nil)
+    }
+
+    public func stop() {
+        if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        observer = nil
+        offer(false)
+    }
+
+    /// Checks everything again at the moment of the tap; if anything does not match, nothing happens.
+    public func perform(_ actionID: String) {
+        guard observer != nil, offered.contains(where: { $0.id == actionID }),
+              let entry = Self.entries.first(where: { $0.action.id == actionID }),
+              let claude = Self.frontClaude() else { return }
+        switch entry.route {
+        case .link(let url):
+            // Naming the app keeps the link away from any other program that registered the scheme.
+            guard let appURL = claude.bundleURL else { return }
+            NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+        case .escape:
+            guard CGPreflightPostEventAccess(), let events = Self.escapeEvents() else { return }
+            for event in events { event.postToPid(claude.processIdentifier) }
+        }
+    }
+
+    private func offer(_ claudeInFront: Bool) {
+        let actions = claudeInFront ? Self.usableActions() : []
+        guard actions != offered else { return }
+        offered = actions
+        onActions?(actions)
+    }
+
+    /// Without permission to send keys, the stop button would do nothing, so it is left out.
+    private static func usableActions() -> [ClaudeAction] {
+        let canSendKeys = CGPreflightPostEventAccess()
+        return entries.compactMap { entry in
+            if case .escape = entry.route, !canSendKeys { return nil }
+            return entry.action
+        }
+    }
+
+    private static func frontClaude() -> NSRunningApplication? {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier == bundleID, !app.isTerminated else { return nil }
+        return app
+    }
+
+    private static func escapeEvents() -> [CGEvent]? {
+        guard let source = CGEventSource(stateID: .privateState) else { return nil }
+        var events: [CGEvent] = []
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down) else { return nil }
+            event.flags = []
+            // Same value as KeystrokeWriter.tag in TextMonitor, whose key monitor skips our own events.
+            event.setIntegerValueField(.eventSourceUserData, value: 0x5442_4152)
+            events.append(event)
+        }
+        return events
+    }
+
+    private static func link(_ host: String, prompt: String? = nil) -> URL {
+        var parts = URLComponents()
+        parts.scheme = "claude"
+        parts.host = host
+        parts.path = "/new"
+        if let prompt { parts.queryItems = [URLQueryItem(name: "q", value: prompt)] }
+        return parts.url!
+    }
+}
