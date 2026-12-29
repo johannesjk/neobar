@@ -665,7 +665,8 @@ final class HomeBarView: NSView {
             let isContent = view === sessions || view === usage || view === now
             // The keys and the card lie below: the view covers them and lets them out again.
             if folds, !isContent {
-                Motion.fade(view, to: opacity(view), 0.01, delay: opacity(view) > 0 ? 0 : 0.45)
+                // Long enough for some frames, a shorter one may never be drawn.
+                Motion.fade(view, to: opacity(view), opacity(view) > 0 ? 0.01 : 0.08, delay: opacity(view) > 0 ? 0 : 0.42)
                 continue
             }
             Motion.fade(view, to: opacity(view), open ? 0.14 : 0.25, delay: open ? 0 : 0.14)
