@@ -28,6 +28,8 @@ final class LevelSlider: NSView, FingerFollower {
     /// The key's colours, over the track while folded.
     private let skin = CAGradientLayer()
     private let face = CALayer()
+    /// Without tiles: the level as a number and a rail beside a face that stays where it is.
+    private let scale = CALayer(), number = CALayer(), rail = Rail(.ramp), keyRail = Rail(.ramp)
     /// The visible part.
     private let pill = CALayer()
     private var folded: CGRect?
@@ -35,6 +37,7 @@ final class LevelSlider: NSView, FingerFollower {
     private(set) var value: Double = 0
     private var muted = false
     private var shownFace: Int?
+    private var shownPercent: Int?
 
     // One touch.
     private var startX: CGFloat = 0
@@ -60,7 +63,11 @@ final class LevelSlider: NSView, FingerFollower {
         skin.opacity = 0
         cover.backgroundColor = NSColor(white: 0.15, alpha: 1).cgColor
         face.contentsScale = 2
-        [track, cover, skin, face].forEach { layer?.addSublayer($0) }
+        number.contentsGravity = .left
+        number.contentsScale = 2
+        [number, rail].forEach { scale.addSublayer($0) }
+        skin.addSublayer(keyRail)
+        [track, cover, scale, skin, face].forEach { layer?.addSublayer($0) }
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
         restyle()
@@ -88,10 +95,14 @@ final class LevelSlider: NSView, FingerFollower {
         guard touchID == nil, let now = level.value else { return }
         let nowMuted = level == .volume && SystemLevel.isMuted
         guard abs(now - value) > 0.0005 || nowMuted != muted || alphaValue < 1 else { return }
-        let oldFace = face.position.x, oldCover = cover.frame.width, oldTrack = track.opacity
+        let oldFace = face.position.x, oldCover = cover.frame.width, oldTrack = track.opacity, oldPart = rail.part
         refresh()
         guard window != nil, !Motion.isReduced else { return }
         let pace = followPace(at: ProcessInfo.processInfo.systemUptime)
+        guard Theme.hasTiles else {
+            rail.come(from: oldPart, pace)
+            return
+        }
         Motion.follow(face, "position.x", by: oldFace - face.position.x, pace)
         // Its right edge stays.
         let more = oldCover - cover.frame.width
@@ -237,10 +248,13 @@ final class LevelSlider: NSView, FingerFollower {
 
     func restyle() {
         withoutAnimation {
+            for tile in [track, cover] { tile.isHidden = !Theme.hasTiles }
+            for part in [scale, keyRail] { part.isHidden = Theme.hasTiles }
             track.colors = Self.colors(level)
             skin.colors = Self.keyColors(level)
         }
         shownFace = nil
+        shownPercent = nil
         setAccessibilityLabel(level == .brightness ? "Helligkeit" : "Lautstärke")
         refresh()
     }
@@ -258,14 +272,15 @@ final class LevelSlider: NSView, FingerFollower {
             // The gradient belongs to the whole track, so it is uncovered rather than stretched.
             cover.frame = CGRect(x: x + Self.knob / 2, y: 0, width: max(0, bounds.width - x - Self.knob / 2), height: bounds.height)
             face.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
-            face.position = CGPoint(x: folded?.midX ?? x + Self.knob / 2, y: bounds.midY)
+            face.position = CGPoint(x: folded.map { Look.face(in: $0, gauge: true).x } ?? (Theme.hasTiles ? x : 0) + Self.knob / 2, y: bounds.midY)
             let visible = folded ?? bounds
             for layer in [pill, skin] {
                 layer.bounds = CGRect(origin: .zero, size: visible.size)
                 layer.position = CGPoint(x: visible.midX, y: visible.midY)
             }
-            pill.cornerRadius = folded == nil ? 15 : Self.keyRadius
+            pill.cornerRadius = Look.radius(folded == nil ? 15 : Self.keyRadius)
             skin.opacity = folded == nil ? 0 : 1
+            if !Theme.hasTiles { placeScale() }
         }
         shownTick = Int((value * 16).rounded())
         // Fine enough that the face changes smoothly under the finger.
@@ -276,6 +291,24 @@ final class LevelSlider: NSView, FingerFollower {
             withoutAnimation { face.contents = image }
         }
         setAccessibilityValue(muted ? "stumm" : "\(Int((value * 100).rounded())) Prozent")
+    }
+
+    private func placeScale() {
+        scale.opacity = folded == nil ? 1 : 0
+        let start: CGFloat = 96, shown = muted ? 0 : value
+        number.frame = CGRect(x: 38, y: 0, width: 54, height: bounds.height)
+        let percent = Int((shown * 100).rounded())
+        if percent != shownPercent {
+            shownPercent = percent
+            number.contents = Dots.image(Dots.digits("\(percent)"), color: PlainFaces.white)
+        }
+        rail.show(shown)
+        rail.place(CGRect(x: start, y: 0, width: max(0, ((bounds.width - start) / Dots.pitch).rounded(.down) * Dots.pitch), height: bounds.height))
+        keyRail.show(shown)
+        if let folded {
+            keyRail.place(Look.gauge(in: CGRect(origin: .zero, size: folded.size)))
+            keyRail.isHidden = !Look.hasGauge(folded)
+        }
     }
 
     // MARK: Growing out of a key and back
@@ -304,7 +337,8 @@ final class LevelSlider: NSView, FingerFollower {
             Motion.glide(layer, "position.x", to: target.midX, edge)
             Motion.glide(layer, "bounds.size.width", to: target.width, edge)
         }
-        Motion.glide(pill, "cornerRadius", to: key == nil ? 15 : Self.keyRadius, .ease(0.25))
+        Motion.glide(pill, "cornerRadius", to: Look.radius(key == nil ? 15 : Self.keyRadius), .ease(0.25))
+        if !Theme.hasTiles { Motion.glide(scale, "opacity", to: key == nil ? 1 : 0, .ease(key == nil ? 0.3 : 0.16), delay: key == nil ? 0.08 : 0) }
         Motion.glide(skin, "opacity", to: key == nil ? 0 : 1, .ease(key == nil ? 0.24 : 0.3), delay: key == nil ? 0 : 0.1)
         place()
         let way = faceX - face.position.x
@@ -328,6 +362,10 @@ enum LevelFace {
 
     static func draw(_ level: SystemLevel, _ value: Double) -> CGImage? {
         picture { c in
+            guard !Theme.isDots else {
+                let sign = level == .brightness ? value < 0.3 ? "sun.small" : "sun" : value <= 0 ? "speaker.off" : value < 0.5 ? "speaker.low" : "speaker.high"
+                return Dots.draw(c, Dots.map(sign)!, middle: .zero, color: PlainFaces.white)
+            }
             switch level {
             case .brightness: Theme.isPlain ? PlainFaces.sun(c, value) : sun(c, value)
             case .volume: Theme.isPlain ? PlainFaces.speaker(c, value) : VolumeFace.draw(c, value)

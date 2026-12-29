@@ -3,7 +3,7 @@ import Shared
 
 /// The Claude limits in words, for the place of the projects while nothing runs. The figure beside it has only
 /// room for one number. Still pictures: drawn when a value changes, never by a timer.
-final class UsageMetersView: NSView {
+final class UsageMetersView: NSView, Themed {
     /// The least; where there is more room they grow.
     static let meterWidth: CGFloat = 112
     private var wide: CGFloat { max(Self.meterWidth, (bounds.width - CGFloat(visible - 1) * Self.gap) / CGFloat(max(1, visible))) }
@@ -61,6 +61,8 @@ final class UsageMetersView: NSView {
 
     private static let german = Locale(identifier: "de_DE")
 
+    func themeChanged() { needsDisplay = true }
+
     override func draw(_ dirtyRect: NSRect) {
         for (i, meter) in meters.prefix(visible).enumerated() {
             draw(meter, x: CGFloat(i) * (wide + Self.gap))
@@ -72,7 +74,7 @@ final class UsageMetersView: NSView {
         let color: NSColor = meter.percent >= 90 ? .systemRed : meter.percent >= 70 ? .systemOrange : .claudeWarm
         func text(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, _ ink: NSColor) -> NSAttributedString {
             NSAttributedString(string: s, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight),
+                .font: Look.font(size, weight, digits: true),
                 .foregroundColor: ink.withAlphaComponent(alpha)])
         }
         let grey = NSColor(white: 0.68, alpha: 1)
@@ -83,6 +85,16 @@ final class UsageMetersView: NSView {
         let reset = text(meter.reset, 10, .regular, grey)
         let room = meter.reset.isEmpty ? 0 : reset.size().width + 6
         reset.draw(at: NSPoint(x: x + wide - reset.size().width, y: 0))
+        if Theme.isDots, let c = NSGraphicsContext.current?.cgContext {
+            let count = Int((wide - room) / Dots.pitch), lit = Int((Double(count * min(100, meter.percent)) / 100).rounded(.up))
+            let ink = meter.percent >= 90 ? Look.signal : NSColor.white
+            for (range, ink) in [(0..<lit, ink), (lit..<count, NSColor(white: 1, alpha: 0.25))] {
+                c.setFillColor(ink.withAlphaComponent(ink.alphaComponent * alpha).cgColor)
+                for i in range { Dots.lamp(c, x + (CGFloat(i) + 0.5) * Dots.pitch, 5.5) }
+                c.fillPath()
+            }
+            return
+        }
         let track = NSRect(x: x, y: 4, width: wide - room, height: 4)
         NSColor(white: 0.26, alpha: alpha).setFill()
         NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()

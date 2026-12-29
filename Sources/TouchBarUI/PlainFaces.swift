@@ -7,7 +7,7 @@ enum PlainFaces {
     static let white = CGColor(gray: 0.96, alpha: 1)
     private static let faint = CGColor(gray: 1, alpha: 0.26)
     /// The keys. The same grey as the projects.
-    static let key = [CGColor(gray: 0.20, alpha: 1), CGColor(gray: 0.20, alpha: 1)]
+    static var key: [CGColor] { Array(repeating: Theme.hasTiles ? CGColor(gray: 0.20, alpha: 1) : .clear, count: 2) }
 
     static func track(_ level: SystemLevel) -> [CGColor] {
         level == .brightness ? pair((0.40, 0.28, 0.12), (0.80, 0.58, 0.24)) : pair((0.15, 0.26, 0.42), (0.28, 0.50, 0.80))
@@ -106,6 +106,7 @@ enum PlainFaces {
     // MARK: Weather, 34 x 30 points
 
     static func ground(_ sky: Sky, day: Bool) -> [CGColor] {
+        guard Theme.hasTiles else { return key }
         guard day else { return sky.isWet ? pair((0.11, 0.14, 0.21), (0.15, 0.19, 0.28)) : pair((0.11, 0.12, 0.20), (0.17, 0.18, 0.30)) }
         switch sky {
         case .clear, .fair: return pair((0.15, 0.26, 0.42), (0.21, 0.36, 0.55))
@@ -122,10 +123,11 @@ enum PlainFaces {
         shape.addQuadCurve(to: CGPoint(x: cos(from) * r, y: sin(from) * r), control: CGPoint(x: -5, y: 0))
         shape.closeSubpath()
         c.addPath(shape)
-        c.setFillColor(CGColor(srgbRed: 0.93, green: 0.90, blue: 0.78, alpha: 1))
+        c.setFillColor(moonlight)
         c.fillPath()
     }
 
+    static let moonlight = CGColor(srgbRed: 0.93, green: 0.90, blue: 0.78, alpha: 1)
     static let sunlight = CGColor(srgbRed: 1, green: 0.80, blue: 0.36, alpha: 1)
 
     static func calendar(_ c: CGContext) {

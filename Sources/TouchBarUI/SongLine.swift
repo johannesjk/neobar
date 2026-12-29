@@ -1,12 +1,13 @@
 import AppKit
 import QuartzCore
+import Shared
 
 /// How far the song is, in the manner of Android's media player: the played part is a wave that travels
 /// while music plays, then a handle, then a straight line. Paused or under a finger the wave lies flat.
 ///
 /// The wave is one long drawing that slides behind a window. The window server moves it, so NeoBar itself
 /// does nothing for it, and it only moves while `isMoving`.
-final class SongLine: NSView {
+final class SongLine: NSView, Themed {
     private static let wavelength: CGFloat = 26
     private static let height: CGFloat = 3.2
     private static let thickness: CGFloat = 3.5
@@ -25,6 +26,12 @@ final class SongLine: NSView {
     private let wave = CAShapeLayer()
     private let ahead = CALayer()
     private let grip = CALayer()
+    /// The dots theme: both parts are plain fields behind a relief of lamps, and it is the relief that travels.
+    private let lamps = CALayer(), relief = CALayer(), floor = CALayer()
+    private let field = CALayer()
+    private static let period = 40
+    /// Steps per point that can be told apart.
+    static var fineness: Double { Theme.isDots ? 1 / Double(Dots.pitch) : 2 }
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
@@ -43,7 +50,14 @@ final class SongLine: NSView {
         grip.backgroundColor = .white
         grip.cornerRadius = Self.handle.width / 2
         grip.bounds = CGRect(origin: .zero, size: Self.handle)
-        [played, ahead, grip].forEach { layer?.addSublayer($0) }
+        [played, ahead].forEach { field.addSublayer($0) }
+        [field, grip].forEach { layer?.addSublayer($0) }
+        for layer in [relief, floor] {
+            layer.anchorPoint = .zero
+            layer.contentsScale = 2
+            lamps.addSublayer(layer)
+        }
+        themeChanged()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -60,9 +74,51 @@ final class SongLine: NSView {
         place()
     }
 
+    func themeChanged() {
+        let isDots = Theme.isDots
+        withoutAnimation {
+            field.mask = isDots ? lamps : nil
+            wave.isHidden = isDots
+            played.backgroundColor = isDots ? CGColor(gray: 1, alpha: 0.95) : nil
+            ahead.backgroundColor = CGColor(gray: 1, alpha: isDots ? 0.22 : 0.32)
+            ahead.cornerRadius = isDots ? 0 : Self.thickness / 2
+            grip.opacity = isDots ? 0 : 1
+        }
+        drawnWidth = 0
+        wave.removeAllAnimations()
+        relief.removeAllAnimations()
+        let moves = isMoving
+        isMoving = false
+        setWave(wavy: isWavy, moving: moves)
+        needsLayout = true
+    }
+
+    private func setRelief(moving: Bool) {
+        let way = CGFloat(Self.period) * Dots.pitch
+        guard moving else {
+            // It stands still where it is.
+            let now = relief.presentation()?.position.x ?? relief.position.x
+            relief.removeAnimation(forKey: "travel")
+            withoutAnimation { relief.position.x = (now / Dots.pitch).rounded() * Dots.pitch }
+            return
+        }
+        let start = relief.position.x
+        let travel = CAKeyframeAnimation(keyPath: "position.x")
+        travel.values = (0..<Self.period).map { step -> CGFloat in
+            let x = start + CGFloat(step) * Dots.pitch
+            return x > 0 ? x - way : x
+        }
+        // From lamp to lamp: five pictures a second.
+        travel.calculationMode = .discrete
+        travel.duration = Double(Self.period) * 0.2
+        travel.repeatCount = .infinity
+        relief.add(travel, forKey: "travel")
+    }
+
     func setWave(wavy: Bool, moving: Bool) {
         if wavy != isWavy {
             isWavy = wavy
+            if Theme.isDots { Motion.glide(relief, "position.y", to: wavy ? 0 : -30, .ease(0.45)) }
             let old = wave.presentation()?.path ?? wave.path
             withoutAnimation { wave.path = path() }
             if window != nil, !Motion.isReduced, let old {
@@ -75,6 +131,7 @@ final class SongLine: NSView {
         }
         guard moving != isMoving else { return }
         isMoving = moving
+        guard !Theme.isDots else { return setRelief(moving: moving) }
         if moving {
             // Tapped again while it runs out: on from there.
             let from = ((wave.presentation()?.position.x ?? wave.position.x) - wave.position.x)
@@ -105,6 +162,7 @@ final class SongLine: NSView {
 
     /// The handle under a finger.
     func setHeld(_ held: Bool) {
+        if Theme.isDots { Motion.glide(grip, "opacity", to: held ? 1 : 0, .ease(0.15)) }
         Motion.glide(grip, "transform.scale.y", to: held ? 1.25 : 1, .spring(stiffness: 420, damping: 22))
         Motion.glide(grip, "transform.scale.x", to: held ? 1.5 : 1, .spring(stiffness: 420, damping: 22))
     }
@@ -125,6 +183,7 @@ final class SongLine: NSView {
         super.layout()
         if bounds.width != drawnWidth {
             drawnWidth = bounds.width
+            if Theme.isDots { drawRelief() }
             withoutAnimation {
                 wave.position = CGPoint(x: -Self.wavelength, y: 0)
                 wave.path = path()
@@ -133,7 +192,28 @@ final class SongLine: NSView {
         place()
     }
 
+    private func drawRelief() {
+        let count = Int(bounds.width / Dots.pitch)
+        withoutAnimation {
+            relief.contents = Dots.columns(count + Self.period, Dots.song)
+            relief.bounds = CGRect(x: 0, y: 0, width: CGFloat(count + Self.period) * Dots.pitch, height: 30)
+            relief.position = CGPoint(x: min(0, relief.position.x), y: isWavy ? 0 : -30)
+            floor.contents = Dots.columns(count) { _ in 1 }
+            floor.bounds = CGRect(x: 0, y: 0, width: CGFloat(count) * Dots.pitch, height: 30)
+        }
+    }
+
     private func place() {
+        withoutAnimation { field.frame = bounds; lamps.frame = bounds }
+        guard !Theme.isDots else {
+            let x = (CGFloat(fraction) * bounds.width / Dots.pitch).rounded() * Dots.pitch
+            return withoutAnimation {
+                played.bounds = CGRect(x: 0, y: 0, width: x, height: bounds.height)
+                ahead.frame = CGRect(x: x, y: 0, width: max(0, bounds.width - x), height: bounds.height)
+                ahead.isHidden = false
+                grip.position = CGPoint(x: x, y: bounds.midY)
+            }
+        }
         let half = Self.handle.width / 2
         let x = half + (CGFloat(fraction) * max(0, bounds.width - 2 * half) * 2).rounded() / 2
         let start = x + half + Self.gap

@@ -5,8 +5,8 @@ import Shared
 /// What matters while Claude is not in front: the time and the weather, an appointment that is about to start,
 /// or the battery once it runs low.
 /// Wakes once a minute for the clock, and only while it can be seen.
-final class NowView: NSView, FingerFollower {
-    static let wide: CGFloat = 246
+final class NowView: NSView, FingerFollower, Themed {
+    static var wide: CGFloat { Theme.isDots ? 290 : 246 }
     static let narrow: CGFloat = 94
 
     var onTouch: (() -> Void)?
@@ -32,6 +32,8 @@ final class NowView: NSView, FingerFollower {
     private let main = NowView.label(13, .semibold, 1)
     private let more = NowView.label(11, .medium, 0.82)
     private let pile = CALayer()
+    /// The time in lamps.
+    private let lamps = SymbolLayer(nil)
     private var timer: Timer?
     private var touchID: (any NSObjectProtocol)?
     /// Without a forecast: is it only missing, or was no place chosen?
@@ -50,6 +52,7 @@ final class NowView: NSView, FingerFollower {
         pile.contentsScale = 2
         pile.contentsGravity = .center
         layer?.addSublayer(pile)
+        layer?.addSublayer(lamps)
         time.alignment = .center
         date.alignment = .center
         [time, date, main, more].forEach(addSubview)
@@ -61,11 +64,7 @@ final class NowView: NSView, FingerFollower {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private static func label(_ size: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat) -> NSTextField {
-        let label = NSTextField(labelWithString: "")
-        label.font = .monospacedDigitSystemFont(ofSize: size, weight: weight)
-        label.textColor = NSColor(white: 1, alpha: alpha)
-        label.lineBreakMode = .byTruncatingTail
-        return label
+        Label(size, weight, NSColor(white: 1, alpha: alpha), digits: true)
     }
 
     // MARK: Content
@@ -141,7 +140,11 @@ final class NowView: NSView, FingerFollower {
             main.stringValue = isNarrow ? hasPlace ? "…" : "Ort?" : "Wetter"
             more.stringValue = hasPlace ? "noch nicht geladen" : "im Menü Ort wählen"
         }
-        withoutAnimation { ground.colors = colors }
+        withoutAnimation {
+            layer?.cornerRadius = Look.radius(10)
+            ground.colors = Theme.hasTiles ? colors : PlainFaces.key
+            lamps.contents = Theme.isDots ? Dots.image(Dots.digits(time.stringValue), color: PlainFaces.white) : nil
+        }
         setAccessibilityLabel([time, date, main, more].map(\.stringValue).joined(separator: ", "))
         needsLayout = true
     }
@@ -203,16 +206,18 @@ final class NowView: NSView, FingerFollower {
         super.layout()
         withoutAnimation {
             ground.frame = CGRect(x: 0, y: 0, width: max(Self.wide, bounds.width), height: bounds.height)
-            let x: CGFloat = isNarrow ? 8 : 80
+            let x: CGFloat = isNarrow ? 8 : Theme.isDots ? 88 : 80
+            lamps.frame = CGRect(x: 0, y: 0, width: 80, height: bounds.height)
+            lamps.isHidden = isNarrow
             icon.frame = CGRect(origin: CGPoint(x: x, y: 0), size: WeatherFace.size)
             pile.frame = icon.frame
         }
-        time.isHidden = isNarrow
-        date.isHidden = isNarrow
+        time.isHidden = isNarrow || Theme.isDots
+        date.isHidden = time.isHidden
         more.isHidden = isNarrow
         time.frame = NSRect(x: 6, y: 10, width: 68, height: 21)
         date.frame = NSRect(x: 6, y: 0, width: 68, height: 14)
-        let x: CGFloat = isNarrow ? 46 : 119, width = max(0, bounds.width - x - 6)
+        let x: CGFloat = isNarrow ? 46 : Theme.isDots ? 129 : 119, width = max(0, bounds.width - x - 6)
         main.frame = NSRect(x: x, y: isNarrow ? 7 : 13, width: width, height: 17)
         more.frame = NSRect(x: x, y: 1, width: width, height: 14)
     }
@@ -240,7 +245,7 @@ final class NowView: NSView, FingerFollower {
 }
 
 /// The next hours over the whole bar. A still picture.
-final class HoursView: NSView {
+final class HoursView: NSView, Themed {
     private var hours: [WeatherHour] = []
     private static let least: CGFloat = 68
 
@@ -262,6 +267,8 @@ final class HoursView: NSView {
         needsDisplay = true
     }
 
+    func themeChanged() { needsDisplay = true }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext, !hours.isEmpty else { return }
         let count = min(hours.count, max(1, Int(bounds.width / Self.least))), cell = bounds.width / CGFloat(count)
@@ -271,13 +278,14 @@ final class HoursView: NSView {
             NSBezierPath(roundedRect: place, xRadius: 8, yRadius: 8).addClip()
             NSGradient(colors: WeatherFace.colors(hour.sky, day: hour.isDay).compactMap(NSColor.init(cgColor:)))?.draw(in: place, angle: 0)
             c.translateBy(x: place.minX + 1, y: 2.5)
-            c.scaleBy(x: 0.82, y: 0.82)
+            let scale = Theme.isDots ? 2.5 / Dots.pitch : 0.82
+            c.scaleBy(x: scale, y: scale)
             c.setLineCap(.round)
             WeatherFace.draw(c, hour.sky, day: hour.isDay)
             c.restoreGState()
-            let x = place.minX + 30
+            let x = place.minX + (Theme.isDots ? 33 : 30)
             func text(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, _ ink: NSColor, _ at: NSPoint) -> CGFloat {
-                let text = NSAttributedString(string: s, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight), .foregroundColor: ink])
+                let text = NSAttributedString(string: s, attributes: [.font: Look.font(size, weight, digits: true), .foregroundColor: ink])
                 text.draw(at: at)
                 return text.size().width
             }

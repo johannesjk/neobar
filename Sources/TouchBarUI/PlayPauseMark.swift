@@ -1,11 +1,12 @@
 import AppKit
 import QuartzCore
+import Shared
 
 /// Play and pause as one shape: the triangle parts in the middle and becomes the two bars, and back.
 /// May be turned round at any time.
-final class PlayPauseMark: NSView {
+final class PlayPauseMark: NSView, Themed {
     private(set) var showsPause = false
-    private let shape = CAShapeLayer()
+    private let shape = CAShapeLayer(), lamps = SymbolLayer(nil)
     private static let size: CGFloat = 16
 
     init() {
@@ -19,18 +20,32 @@ final class PlayPauseMark: NSView {
         shape.contentsScale = 2
         shape.path = Self.path(pause: false)
         layer?.addSublayer(shape)
+        layer?.addSublayer(lamps)
+        themeChanged()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     override func layout() {
         super.layout()
-        withoutAnimation { shape.frame = bounds }
+        withoutAnimation {
+            shape.frame = bounds
+            lamps.frame = bounds.insetBy(dx: -4, dy: -4)
+        }
+    }
+
+    func themeChanged() {
+        withoutAnimation {
+            shape.isHidden = Theme.isDots
+            lamps.contents = Theme.isDots ? Dots.image(Dots.map(showsPause ? "pause" : "play")!, color: .white) : nil
+        }
     }
 
     func show(pause: Bool, animated: Bool) {
         guard pause != showsPause else { return }
         showsPause = pause
+        themeChanged()
+        if animated, Theme.isDots { Motion.squeeze(lamps, to: 0.7) }
         let old = shape.presentation()?.path ?? shape.path
         withoutAnimation { shape.path = Self.path(pause: pause) }
         guard animated, let old else {

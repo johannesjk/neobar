@@ -19,6 +19,13 @@ final class FaceKey: NSView, FingerFollower {
     private let picture = CALayer()
     private let light = CALayer()
     private let pictureSize: CGSize
+    /// The level beside the picture, where the theme shows one.
+    private lazy var gauge: Rail = {
+        let rail = Rail(.ramp)
+        layer?.insertSublayer(rail, below: light)
+        return rail
+    }()
+    private var level: Double?
 
     private var touchID: (any NSObjectProtocol)?
     private(set) var startX: CGFloat = 0
@@ -56,13 +63,30 @@ final class FaceKey: NSView, FingerFollower {
 
     func show(_ image: CGImage?) { withoutAnimation { picture.contents = image } }
 
+    func show(level new: Double) {
+        level = new
+        placeGauge()
+    }
+
+    private func placeGauge() {
+        guard let level, Theme.isDots else {
+            if level != nil { withoutAnimation { gauge.isHidden = true } }
+            return
+        }
+        let fits = Look.hasGauge(bounds)
+        gauge.show(level)
+        gauge.place(Look.gauge(in: bounds))
+        withoutAnimation { gauge.isHidden = !fits }
+    }
+
     override func layout() {
         super.layout()
+        placeGauge()
         withoutAnimation {
             ground.frame = bounds
             light.frame = bounds
             picture.bounds = CGRect(origin: .zero, size: pictureSize)
-            picture.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            picture.position = Look.face(in: bounds, gauge: level != nil)
         }
     }
 
@@ -74,7 +98,9 @@ final class FaceKey: NSView, FingerFollower {
             Motion.follow(layer, "bounds.size.width", by: more, pace)
             Motion.follow(layer, "position.x", by: more / 2, pace)
         }
-        Motion.follow(picture, "position.x", by: more / 2, pace)
+        let place = Look.face(in: CGRect(origin: .zero, size: old.size), gauge: level != nil).x
+        Motion.follow(picture, "position.x", by: place - picture.position.x, pace)
+        if level != nil, Look.hasGauge(bounds), !Look.hasGauge(old) { Motion.follow(gauge, "opacity", by: -1, .ease(0.3), delay: 0.1) }
     }
 
     // MARK: Touches
@@ -184,6 +210,10 @@ enum CameraFace {
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.scaleBy(x: 2, y: 2)
         c.setLineCap(.round)
+        guard !Theme.isDots else {
+            Dots.draw(c, Dots.map(open ? "camera" : "camera.shut")!, middle: CGPoint(x: 20, y: 15), color: PlainFaces.white)
+            return c.makeImage()
+        }
         guard !Theme.isPlain else {
             PlainFaces.camera(c, open: open)
             return c.makeImage()

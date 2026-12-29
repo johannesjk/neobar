@@ -57,6 +57,32 @@ import Shared
         #expect(bar.subviews.map(\.frame) == places)
     }
 
+    /// A bar that was switched looks exactly like one that began in the theme, whatever is open.
+    @Test func switchingLeavesNothingBehind() {
+        defer { Theme.current = .playful }
+        let states: [(HomeBarView) -> Void] = [{ _ in }, { $0.showMusic(true, animated: false) }, { Self.play($0, cinema: true) },
+                                               { $0.show(Self.buds); $0.showBuds(true, animated: false) }, { $0.showOverview(true, animated: false) }]
+        for theme in Theme.allCases { for (i, change) in states.enumerated() {
+            func picture(from start: Theme) -> Data? {
+                Theme.current = start
+                let bar = HomeBarView()
+                bar.frame = NSRect(x: 0, y: 0, width: 916, height: 30)
+                Self.fill(bar, isPlaying: false)
+                bar.layoutSubtreeIfNeeded()
+                change(bar)
+                bar.layoutSubtreeIfNeeded()
+                Theme.current = theme
+                if start != theme { bar.themeChanged() }
+                bar.needsLayout = true
+                bar.layoutSubtreeIfNeeded()
+                bar.displayIfNeeded()
+                return Self.pixels(Self.shot(bar))
+            }
+            let fresh = picture(from: theme)
+            for start in Theme.allCases where start != theme { #expect(picture(from: start) == fresh, "\(start) to \(theme), state \(i)") }
+        } }
+    }
+
     // MARK: Pictures with sample content, for looking at: NEOBAR_PICTURES=folder Scripts/test.sh --filter pictures
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["NEOBAR_PICTURES"] != nil)) func pictures() async throws {
@@ -73,9 +99,13 @@ import Shared
                 (.finished, { $0.setClaudeInFront(false) }),
                 (.sleeping, { $0.setClaudeInFront(false); $0.showHours(true, animated: false) }),
                 (.failed, { $0.showMusic(true, animated: false) }),
+                (.sleeping, { $0.show(chips: []); $0.setClaudeInFront(false) }),
+                (.sleeping, { $0.show(chips: []) }),
                 (.sleeping, { $0.showOverview(true, animated: false) }),
                 (.thinking, { $0.show(Self.buds) }),
                 (.thinking, { $0.show(Self.buds); $0.showBuds(true, animated: false) }),
+                (.thinking, { Self.play($0, cinema: false) }),
+                (.sleeping, { Self.play($0, cinema: true) }),
             ]
             for (activity, change) in states {
                 let bar = HomeBarView(), companion = ClaudeCompanion(), stage = NSView(frame: NSRect(x: 0, y: 0, width: 1004, height: 30))
@@ -114,7 +144,7 @@ import Shared
         bar.subviews.compactMap { $0 as? FaceKey }.first { $0.accessibilityLabel() == label }
     }
 
-    private static func fill(_ bar: HomeBarView) {
+    private static func fill(_ bar: HomeBarView, isPlaying: Bool = true) {
         let now = Date()
         func chip(_ name: String, _ activity: ClaudeActivity, _ color: Int) -> ClaudeSessionChip {
             .init(session: .init(id: name, activity: activity, lastChange: now, project: name, title: "Beispielchat", hostSessionID: nil), colorIndex: color)
@@ -126,14 +156,27 @@ import Shared
         bar.show(Forecast(place: "Beispielstadt", degrees: 6, sky: .fair, isDay: true, low: -5, high: 7, hours: skies.enumerated().map {
             .init(start: start + Double($0.offset) * 3600, degrees: 6 - Double($0.offset), sky: $0.element, isDay: $0.offset < 9, rainChance: 60)
         }))
-        let cover = NSImage(size: NSSize(width: 120, height: 120), flipped: false) { place in
+        bar.show(track: NowPlayingInfo(title: "Nachtfahrt", artist: "Beispielband", isPlaying: isPlaying, bundleID: "example", duration: 240, elapsed: 90, timestamp: now),
+                 artwork: ArtworkStyle(image: cover))
+    }
+
+    private static func play(_ bar: HomeBarView, cinema: Bool) {
+        bar.show(track: NowPlayingInfo(title: "Beispielvideo", artist: "Beispielkanal", isPlaying: true, bundleID: "example", duration: 1500, elapsed: 640,
+                                       timestamp: Date(), video: .init(isFullscreen: cinema, captions: true)), artwork: nil)
+        bar.showVideo(true, animated: false)
+        let picture = ArtworkStyle(image: cover)
+        bar.video.show(artwork: picture.thumbnail, ground: picture.ground, color: picture.color)
+        bar.video.show(VideoDetails(chapters: [.init(start: 0, title: "Anfang"), .init(start: 400, title: "Mitte"), .init(start: 1100, title: "Schluss")],
+                                    heat: (0..<60).map { 0.25 + 0.7 * abs(sin(Double($0) / 7) * cos(Double($0) / 23)) }))
+    }
+
+    private static var cover: NSImage {
+        NSImage(size: NSSize(width: 120, height: 120), flipped: false) { place in
             NSGradient(colors: [NSColor(srgbRed: 0.45, green: 0.25, blue: 0.45, alpha: 1), NSColor(srgbRed: 0.12, green: 0.09, blue: 0.32, alpha: 1)])?.draw(in: place, angle: 90)
             NSColor(srgbRed: 1, green: 0.83, blue: 0.58, alpha: 1).setFill()
             NSBezierPath(ovalIn: NSRect(x: 66, y: 60, width: 36, height: 36)).fill()
             return true
         }
-        bar.show(track: NowPlayingInfo(title: "Nachtfahrt", artist: "Beispielband", isPlaying: true, bundleID: "example", duration: 240, elapsed: 90, timestamp: now),
-                 artwork: ArtworkStyle(image: cover))
     }
 
     private static func shot(_ view: NSView) -> CGImage? {

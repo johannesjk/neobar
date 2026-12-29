@@ -60,10 +60,10 @@ final class HomeBarView: NSView {
     private(set) var openLevel: SystemLevel?
     /// Counts the transitions, so that an interrupted one does not end the next.
     private var morphs = 0
-    private let back = FaceKey(colors: [CGColor(gray: 0.34, alpha: 1), CGColor(gray: 0.24, alpha: 1)], label: "Zurück zur Leiste")
+    private let back = FaceKey(colors: [], label: "Zurück zur Leiste")
     private let app = FaceKey(colors: [],
                               label: "Claude öffnen")
-    private let noChats = NSTextField(labelWithString: "Gerade läuft kein Chat auf diesem Mac")
+    private let noChats = Label(14, .medium, NSColor(white: 0.75, alpha: 1))
     private(set) var isOverviewOpen = false
     /// The project whose chats the overview shows; nil for all.
     private var overviewProject: String?
@@ -121,7 +121,6 @@ final class HomeBarView: NSView {
             self?.onTouch?()
             self?.restLater()
         }
-        back.show(symbolBitmap("chevron.left", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
         back.alphaValue = 0
         back.takesTouches = false
         back.onTap = { [weak self] in self?.goBack() }
@@ -147,8 +146,7 @@ final class HomeBarView: NSView {
             self?.showOverview(false)
             self?.onApp?()
         }
-        noChats.font = .systemFont(ofSize: 14, weight: .medium)
-        noChats.textColor = NSColor(white: 0.75, alpha: 1)
+        noChats.stringValue = "Gerade läuft kein Chat auf diesem Mac"
         [overview, app, noChats].forEach { $0.alphaValue = 0 }
         overview.isHidden = true
         noChats.isHidden = true
@@ -902,9 +900,8 @@ final class HomeBarView: NSView {
         }
         dress()
         sliders.values.forEach { $0.restyle() }
-        now.themeChanged()
-        budsView.themeChanged()
-        hours.needsDisplay = true
+        subviews.forEach { $0.dressAll() }
+        needsLayout = true
     }
 
     private func dress() {
@@ -912,8 +909,11 @@ final class HomeBarView: NSView {
         volume.colors = LevelSlider.keyColors(.volume)
         camera.colors = CameraFace.colors
         camera.show(CameraFace.draw(open: true))
+        back.colors = Theme.hasTiles ? [CGColor(gray: 0.34, alpha: 1), CGColor(gray: 0.24, alpha: 1)] : PlainFaces.key
+        back.show(symbolBitmap("chevron.left", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
         app.colors = Theme.isPlain ? PlainFaces.key : PlainFaces.pair((0.85, 0.47, 0.34), (0.93, 0.63, 0.42))
-        app.show(Theme.isPlain ? LevelFace.picture { ClaudeMark.draw($0, size: 22, color: ClaudeMark.clay) }
+        app.show(Theme.isDots ? LevelFace.picture { Dots.draw($0, Dots.map("claude")!, middle: .zero, color: ClaudeMark.clay) }
+                 : Theme.isPlain ? LevelFace.picture { ClaudeMark.draw($0, size: 22, color: ClaudeMark.clay) }
                  : symbolBitmap("sparkle", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
         budsKey.colors = BudFace.colors
         if let buds { budsKey.show(BudFace.draw(buds.mode, level: buds.least?.level)) }
@@ -1001,6 +1001,7 @@ final class HomeBarView: NSView {
             guard shownSteps[level] != step else { continue }
             shownSteps[level] = step
             key.show(LevelFace.draw(level, step: step))
+            key.show(level: value)
         }
     }
 

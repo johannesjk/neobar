@@ -6,7 +6,7 @@ import Shared
 /// it ends, ten seconds back and on, subtitles and speed. Under a finger the picture shows that place.
 /// In full screen the ground is black and it stays. Nothing in here moves by itself.
 /// Folded it lies exactly over the music card and looks like it, so opening and closing are one movement.
-final class VideoBarView: NSView {
+final class VideoBarView: NSView, Themed {
     var onTouch: (() -> Void)?
     /// The finger passed a step on the line; a new chapter counts as a touch.
     var onTick: (() -> Void)?
@@ -43,7 +43,7 @@ final class VideoBarView: NSView {
     private var reported: NowPlayingInfo?
     private var guess: Timer?
     private var details = VideoDetails()
-    private var artwork: CGImage?
+    private var artwork: CGImage?, cardPicture: CGImage?, shown: CGImage?
     private var color = NSColor.pill
     private var timer: Timer?
     private var heldStep = 0
@@ -108,11 +108,7 @@ final class VideoBarView: NSView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private static func label(_ size: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat) -> NSTextField {
-        let label = NSTextField(labelWithString: "")
-        label.font = .monospacedDigitSystemFont(ofSize: size, weight: weight)
-        label.textColor = NSColor(white: 1, alpha: alpha)
-        label.lineBreakMode = .byTruncatingTail
-        return label
+        Label(size, weight, NSColor(white: 1, alpha: alpha), digits: true)
     }
 
     // MARK: Content
@@ -132,13 +128,15 @@ final class VideoBarView: NSView {
         refresh()
     }
 
+    func themeChanged() {
+        paint()
+        setPicture(shown, fades: false, isPreview: isHeld)
+        needsLayout = true
+    }
+
     func show(artwork new: CGImage?, ground: CGImage? = nil, color: NSColor) {
-        withoutAnimation {
-            cover.contents = ground
-            mirrored.contents = ground
-            cardGround.backgroundColor = color.cgColor
-        }
         artwork = new
+        cardPicture = ground
         self.color = color
         paint()
         if !isHeld { setPicture(new) }
@@ -146,12 +144,18 @@ final class VideoBarView: NSView {
 
     /// The picture of a place under the finger.
     func show(preview: CGImage) {
-        if isHeld { setPicture(preview, fades: false) }
+        if isHeld { setPicture(preview, fades: false, isPreview: true) }
     }
 
-    private func setPicture(_ image: CGImage?, fades: Bool = true) {
+    private func setPicture(_ image: CGImage?, fades: Bool = true, isPreview: Bool = false) {
+        shown = image
+        // A place under the finger has to be recognised, so it stays sharp.
+        let isDots = Theme.isDots && !isPreview && image != nil
         withoutAnimation {
-            picture.contents = image
+            picture.contents = isDots ? image.flatMap { Dots.coarse($0, CGSize(width: 54, height: 30)) } : image
+            picture.magnificationFilter = isDots ? .nearest : .linear
+            picture.mask = isDots ? Dots.mask() : nil
+            picture.cornerRadius = isDots ? 0 : 7
             picture.backgroundColor = image == nil ? NSColor.pill.cgColor : nil
         }
         guard fades, window != nil, !Motion.isReduced else { return }
@@ -162,7 +166,12 @@ final class VideoBarView: NSView {
 
     /// Black in the dark of a cinema, otherwise a shade of the picture.
     private func paint() {
-        let ground = info?.video?.isFullscreen == true ? NSColor.black : color.blended(withFraction: 0.45, of: .black) ?? color
+        withoutAnimation {
+            layer?.cornerRadius = Look.radius(10)
+            for layer in [cover, mirrored] { layer.contents = Theme.hasTiles ? cardPicture : nil }
+            cardGround.backgroundColor = Theme.hasTiles ? color.cgColor : .black
+        }
+        let ground = info?.video?.isFullscreen == true || !Theme.hasTiles ? NSColor.black : color.blended(withFraction: 0.45, of: .black) ?? color
         withoutAnimation { layer?.backgroundColor = ground.cgColor }
     }
 

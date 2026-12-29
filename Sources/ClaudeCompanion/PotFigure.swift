@@ -280,7 +280,7 @@ enum Ink {
     static let dullClay = rgb(0x9C6656), dullRim = rgb(0xB88472), withered = rgb(0xA89A7C)
     static let leaf = rgb(0x7FC86A), amber = rgb(0xFFB52E), pink = rgb(0xFF9DAE), red = rgb(0xFF5A48)
     static let cream = rgb(0xFFE9D2), wood = rgb(0xD8B08A), steel = rgb(0xDDE3EA)
-    static let white = rgb(0xF5F5F5), ash = rgb(0x77716D), green = rgb(0x30D158)
+    static let white = rgb(0xF5F5F5), ash = rgb(0x77716D), green = rgb(0x30D158), signal = rgb(0xFF4B33)
     static let quiet = rgb(0xA99C92), track = rgb(0x4A4039)
 
     static func rgb(_ hex: Int) -> CGColor {
