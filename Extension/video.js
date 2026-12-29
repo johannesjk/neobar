@@ -8,6 +8,7 @@
   let details = ''; // Last reported chapters and curve
   let artwork = { id: null, jpeg: null };
   let settleTimer = 0;
+  let checkTimer = 0;
   let curveAskedFor = null; // Video
   let captionsButton = null;
 
@@ -40,8 +41,8 @@
       state: media.paused ? 'paused' : 'playing',
       title: isAd ? 'Werbung' : page.title,
       artist: isAd ? '' : page.author,
-      duration: isAd || isLive ? null : seconds(media.duration),
-      position: isAd || isLive || media.readyState === 0 ? null : seconds(media.currentTime),
+      duration: isAd || isLive ? null : seconds(page.duration ?? media.duration) || null,
+      position: isAd || isLive || media.readyState === 0 ? null : seconds(page.position ?? media.currentTime),
       rate: media.playbackRate,
       captions: isAd ? null : page.captions,
       isLive,
@@ -77,10 +78,19 @@
       sent = { state, at: now };
       port.postMessage(state);
     }
+    checkAtEnd(state);
     if (state.state === 'stopped' || !state.artist) return;
     watchCaptions();
     reportDetails(page, state, isNew);
     reportArtwork(state, isNew);
+  }
+
+  // The next video, or the same one again, may start without any event. One look right after the end is enough.
+  function checkAtEnd({ state, duration, position, rate }) {
+    clearTimeout(checkTimer);
+    if (state !== 'playing' || duration == null || position == null) return;
+    const rest = (duration - position) / (rate || 1);
+    checkTimer = setTimeout(report, rest > 0.3 ? rest * 1000 + 700 : 5000);
   }
 
   function connect() {
@@ -203,7 +213,7 @@
       if (preview.id !== page.id) {
         forgetSheets();
         preview.id = page.id;
-        preview.plan = plan(page.storyboard, media.duration);
+        preview.plan = plan(page.storyboard, page.duration ?? media.duration);
       }
       const pictures = preview.plan;
       while (pictures && preview.wanted != null) {
@@ -248,7 +258,7 @@
     if (command === 'playPause') act(media.paused ? 'play' : 'pause');
     if (command === 'seek' && Number.isFinite(position)) {
       preview.last = -1;
-      act(`seek:${Math.max(0, Math.min(position, seconds(media.duration) ?? position))}`);
+      act(`seek:${Math.max(0, Math.min(position, seconds(ask()?.duration) ?? position))}`);
     }
     if (command === 'captions') { act('captions'); report(); }
     if (command === 'rate' && rate >= 0.25 && rate <= 2) act(`rate:${rate}`);

@@ -6,8 +6,23 @@
   let sent = null; // Last reported state
   let artwork = { key: null, jpeg: null };
   let settleTimer = 0;
+  let checkTimer = 0;
 
   const seconds = (value) => (Number.isFinite(value) ? value : null);
+
+  // Position and duration of the song itself, see page.js.
+  function time() {
+    let answer = null;
+    const listen = (event) => { answer = event.detail; };
+    document.addEventListener('neobar-answer', listen, { once: true });
+    document.dispatchEvent(new Event('neobar-ask')); // Answered before this returns.
+    document.removeEventListener('neobar-answer', listen);
+    let now = null;
+    try { now = JSON.parse(answer); } catch { /* Same as no answer. */ }
+    if (now?.isAd) return { duration: null, position: null }; // Nobody can seek in it.
+    const position = now ? now.position : media.currentTime, duration = now ? now.duration : media.duration;
+    return { duration: seconds(duration) || null, position: media.readyState > 0 ? seconds(position) : null };
+  }
 
   function read() {
     const metadata = navigator.mediaSession.metadata;
@@ -18,8 +33,7 @@
       state: media.paused ? 'paused' : 'playing',
       title: metadata.title.slice(0, 300),
       artist: metadata.artist.slice(0, 300),
-      duration: seconds(media.duration),
-      position: media.readyState > 0 ? seconds(media.currentTime) : null,
+      ...time(),
     };
   }
 
@@ -50,6 +64,15 @@
       port.postMessage(state);
     }
     if (state.state !== 'stopped') reportArtwork(state, force);
+    checkAtEnd(state);
+  }
+
+  // The next song, or the same one again, may start without any event. One look right after the end is enough.
+  function checkAtEnd({ state, duration, position }) {
+    clearTimeout(checkTimer);
+    if (state !== 'playing' || duration == null || position == null) return;
+    const rest = (duration - position) / (media.playbackRate || 1);
+    checkTimer = setTimeout(report, rest > 0.3 ? rest * 1000 + 700 : 5000);
   }
 
   function connect() {
@@ -122,7 +145,7 @@
       else press('pause', () => media.pause());
     }
     if (command === 'seek' && media && Number.isFinite(position)) {
-      const place = Math.max(0, Math.min(position, seconds(media.duration) ?? position));
+      const place = Math.max(0, Math.min(position, time().duration ?? position));
       press(`seekto:${place}`, () => { media.currentTime = place; });
     }
     if (command === 'next') press('nexttrack', () => click('.next-button'));
@@ -140,5 +163,9 @@
   for (const type of ['play', 'playing', 'pause', 'seeked', 'durationchange', 'ended']) {
     document.addEventListener(type, onMedia, true);
   }
-  document.addEventListener('neobar-metadata', () => report());
+  document.addEventListener('neobar-metadata', () => {
+    report();
+    // The time may still be that of the song before.
+    setTimeout(report, 800);
+  });
 })();
