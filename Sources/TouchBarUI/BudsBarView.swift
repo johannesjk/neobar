@@ -100,6 +100,7 @@ final class BudsBarView: NSView, Themed {
     }
 
     func themeChanged() {
+        clip()
         withoutAnimation {
             skin.colors = BudFace.colors
             layer?.cornerRadius = Look.radius(10)
@@ -151,6 +152,11 @@ final class BudsBarView: NSView, Themed {
         return true
     }
 
+    /// The glow of the light theme reaches beyond the view, but only at rest: while it folds, its parts stick out.
+    private func clip() {
+        withoutAnimation { layer?.masksToBounds = !(Theme.isLight && isOpen) }
+    }
+
     /// Takes the new frame as one piece. Open already, it only makes room.
     func fold(open: Bool, to new: NSRect, animated: Bool, pace: Motion.Pace? = nil) {
         let stays = open && isOpen, old = frame, oldFace = face.position.x, oldSkin = skin.bounds.width
@@ -170,9 +176,14 @@ final class BudsBarView: NSView, Themed {
                 ring.opacity = open ? 0 : 1
                 face.transform = open ? CATransform3DIdentity : keyScale
             }
+            clip()
             return
         }
         if !stays {
+            withoutAnimation { layer?.masksToBounds = true }
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self] in MainActor.assumeIsolated { self?.clip() } }
+            defer { CATransaction.commit() }
             Motion.glide(skin, "opacity", to: open ? 0 : 1, .ease(open ? 0.28 : 0.24), delay: open ? 0.04 : 0.06)
             Motion.glide(ring, "opacity", to: open ? 0 : 1, .ease(open ? 0.12 : 0.2), delay: open ? 0 : 0.16)
             // One and the same face all the way, it only changes its size.
