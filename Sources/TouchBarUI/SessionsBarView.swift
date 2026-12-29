@@ -224,9 +224,9 @@ final class SessionsBarView: NSView, Themed {
         return slots.enumerated().map { i, slot in
             var own = (width * weight(slot)).rounded(.down)
             if !fills { own = min(Self.widest * 1.2, own) }
-            if isCompact { own = min(own, slot.face.wish) }
+            if isCompact, !fills { own = min(own, slot.face.wish) }
             // The last one takes what rounding left.
-            if !isCompact, i == slots.count - 1, room - x - own > 0, room - x - own < CGFloat(2 * slots.count + 2) { own = room - x }
+            if !isCompact || fills, i == slots.count - 1, room - x - own > 0, room - x - own < CGFloat(2 * slots.count + 2) { own = room - x }
             defer { x += own + Self.gap }
             return (x, own)
         }

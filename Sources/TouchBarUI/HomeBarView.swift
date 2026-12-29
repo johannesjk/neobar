@@ -334,6 +334,7 @@ final class HomeBarView: NSView {
     }
 
     private func placeContent() {
+        addsUsage = canAddUsage()
         let fits = contentWidth >= Self.leastContent
         usage.isHidden = !fits || !(isClaudeInFront && showsUsage || addsUsage)
         sessions.isHidden = isClaudeInFront && showsUsage || chipIDs.isEmpty || !fits
@@ -376,22 +377,29 @@ final class HomeBarView: NSView {
     private var contentWidth: CGFloat { (hasMusic ? cardX : keysX) - Self.gap }
 
     /// Where the weather, the limits or the projects end; the card begins there.
-    private func contentEnd() -> CGFloat {
+    private func contentEnd() -> CGFloat { contentEnd(fills: fills) }
+    private func contentEnd(fills: Bool) -> CGFloat {
         let room = max(0, contentWidth)
         if !isClaudeInFront {
             guard room >= NowView.narrow else { return 0 }
-            let end = nowWidth(room)
+            let end = nowWidth(room, fills: fills)
             return chipIDs.isEmpty || room < Self.leastContent ? end : end + Self.gap + sessions.fit(max(0, room - end - Self.gap), fills: fills)
         }
         guard room >= Self.leastContent else { return 0 }
-        return showsUsage ? usageWidth(room) : chipIDs.isEmpty ? 0 : sessions.fit(room, fills: fills)
+        return showsUsage ? usageWidth(room, fills: fills) : chipIDs.isEmpty ? 0 : sessions.fit(room, fills: fills)
     }
 
-    /// Without music the others share the room. In the dots theme they keep their widths and the limits fill the rest.
+    /// Without music the others share the room. In the dots theme they keep their widths and the limits fill the rest,
+    /// if at least one of them fits there.
     private var fills: Bool { !hasMusic && !addsUsage }
-    private var addsUsage: Bool { Theme.isCompact && !hasMusic && meters.count > 0 && !(isClaudeInFront && showsUsage) && contentWidth >= NowView.wide + Self.leastContent }
+    private var addsUsage = false
+    private func canAddUsage() -> Bool {
+        guard Theme.isCompact, !hasMusic, meters.count > 0, !(isClaudeInFront && showsUsage), contentWidth >= NowView.wide + Self.leastContent else { return false }
+        let end = contentEnd(fills: false)
+        return fittingMeters(contentWidth - (end > 0 ? end + Self.gap : 0)) > 0
+    }
 
-    private func nowWidth(_ room: CGFloat) -> CGFloat {
+    private func nowWidth(_ room: CGFloat, fills: Bool) -> CGFloat {
         if chipIDs.isEmpty, fills { return room }
         // Beside a project that waits there may only be room for the weather.
         let least = chipIDs.isEmpty ? 0 : Self.leastContent + Self.gap
@@ -402,7 +410,7 @@ final class HomeBarView: NSView {
     private func fittingMeters(_ room: CGFloat) -> Int {
         (0...meters.count).last { UsageMetersView.width($0) + 2 * Self.padding <= room } ?? 0
     }
-    private func usageWidth(_ room: CGFloat) -> CGFloat {
+    private func usageWidth(_ room: CGFloat, fills: Bool) -> CGFloat {
         !fills ? UsageMetersView.width(fittingMeters(room)) + 2 * Self.padding : room
     }
 
@@ -450,14 +458,14 @@ final class HomeBarView: NSView {
         let views = [sessions, usage, now], old = views.map(\.frame), oldChips = sessions.places
         var x: CGFloat = 0
         if !isClaudeInFront {
-            now.frame = NSRect(x: x, y: 0, width: nowWidth(room), height: height)
+            now.frame = NSRect(x: x, y: 0, width: nowWidth(room, fills: fills), height: height)
             x = now.frame.maxX + Self.gap
         }
         sessions.frame = NSRect(x: x, y: 0, width: max(0, room - x), height: height)
         _ = sessions.fit(sessions.frame.width, fills: fills)
         let end = addsUsage ? contentEnd() : 0, left = end > 0 ? end + Self.gap : 0
         meters.visible = fittingMeters(room - left)
-        usage.frame = NSRect(x: left, y: 0, width: addsUsage ? max(0, room - left) : usageWidth(room), height: height)
+        usage.frame = NSRect(x: left, y: 0, width: addsUsage ? max(0, room - left) : usageWidth(room, fills: fills), height: height)
         meters.frame = NSRect(x: Self.padding, y: 0, width: max(0, usage.frame.width - 2 * Self.padding), height: height)
         guard moves else { return }
         for (view, frame) in zip(views, old) where !view.isHidden && laid.shown.contains(ObjectIdentifier(view)) && view.frame != frame {
