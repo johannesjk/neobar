@@ -9,11 +9,11 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 - **Männchen:** Ein kleiner Blumentopf zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet. Langes Drücken öffnet die Steuerung.
 - **Projekt auf einen Blick:** Jedes Projekt hat seine eigene Farbe. Ändert sich etwas, färbt sich der Topf und zeigt kurz den Projektnamen und den Stand. Fragt Claude dich etwas, bleibt das stehen, bis du geantwortet hast.
 - **Alle Chats:** Antippen zeigt eine Taste je laufender Claude-Code-Sitzung auf diesem Mac, mit Projekt und Chat-Titel, falls es einen gibt. Ein Tipp darauf soll den Chat öffnen, das ist noch ungetestet. Läuft nichts, öffnet das Männchen die Claude-App. Sitzungen in der Cloud oder auf anderen Rechnern erscheinen nicht.
-- **Steuerung:** Lautstärke, Medien, Helligkeit und Screenshot in einer Leiste.
-- **Claude-Leiste:** Neuer Chat, neue Code-Sitzung, Stopp und ein Zeichen je laufender Sitzung, solange die Claude-App vorn ist. Stopp ist noch ungetestet.
+- **Steuerung:** Lautstärke, Medien, Helligkeit und Screenshot in einer Leiste, nach Gruppen gefärbt. Tasten ohne nötige Freigabe werden ausgeblendet.
+- **Claude-Leiste:** Neuer Chat, neue Code-Sitzung, Stopp und ein Zeichen je laufender Sitzung, solange die Claude-App vorn ist. Daneben stehen deine Claude-Limits mit Prozent und Ende. Stopp ist noch ungetestet.
 - **Vibration:** Der Motor im Trackpad klickt beim Antippen. Im Menü abschaltbar.
 - **Nutzung:** Zeigt, wie viel deiner Claude-Limits verbraucht ist. Braucht das Zusatzmodul unten.
-- **Wortvorschläge:** Drei Wörter beim Tippen, auf deinem Mac berechnet. Gebaut, im Alltag noch ungetestet.
+- **Wortvorschläge:** Drei Wörter beim Tippen, auf deinem Mac berechnet. Noch ein Test und deshalb ausgeschaltet. Einschalten im Menü unter „Wortvorschläge (Test)“.
 - **Musik:** Spotify und Apple Music. Gebaut, mit echter Wiedergabe noch ungetestet. YouTube Music über eine kleine Chrome-Erweiterung, in echtem Chrome noch ungetestet.
 
 Touch-Bar-Tasten anderer Apps funktionieren weiter. Eine offene NeoBar-Leiste verdeckt sie, nach dem Schließen sind sie wieder da.

@@ -14,10 +14,10 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 | **Project at a glance:** every project has its own colour. When something changes, the pot takes that colour and briefly shows the project name and the state. If Claude asks you something, it stays until you have answered | new, being tested |
 | **All chats:** a tap shows one button per Claude Code session running on this Mac, with project and chat title if there is one. Tapping it should open that chat. With nothing running, the tap opens the Claude app. Sessions in the cloud or on other machines do not appear | new, opening a chat is untested |
 | **Controls:** volume, media, brightness and screenshot in one bar | works; brightness needs Accessibility |
-| **Claude bar:** new chat, new Code session, stop, and one mark per running session while the Claude app is in front | works; stop is untested |
+| **Claude bar:** new chat, new Code session, stop, and one mark per running session while the Claude app is in front, with your limits beside them | works; stop is untested |
 | **Haptics:** the trackpad motor clicks when you tap the Touch Bar | works, can be switched off |
 | **Usage:** how much of your Claude limits is used | needs the optional module below |
-| **Word suggestions:** three words while you type, computed on your Mac | built, not yet tested in everyday apps |
+| **Word suggestions:** three words while you type, computed on your Mac | experimental and off by default; switch it on in the menu |
 | **Now playing:** Spotify and Apple Music | built, not yet tested with real playback |
 | **YouTube Music** through a small Chrome extension | built, not yet tested in real Chrome |
 

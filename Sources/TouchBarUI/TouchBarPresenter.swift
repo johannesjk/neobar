@@ -41,6 +41,7 @@ public enum TouchFeedback: Sendable {
     private var musicOpen = false
     private var claudeActions: [ClaudeAction] = []
     private var chips: [ClaudeSessionChip] = []
+    private var usage: ClaudeUsage?
     private var sessionsOpen = false
     /// The order is chosen once per opening.
     private var sessionsNeedOrder = false
@@ -63,8 +64,8 @@ public enum TouchFeedback: Sendable {
     // Built when first needed, then reused.
     private var bars: [Bar: NSTouchBar] = [:]
     private var suggestionButtons: [PillButton] = []
-    private var keyButtons: [PillButton] = []
-    private var transportButtons: [PillButton] = []
+    private var brightnessGroup: ButtonGroup?
+    private var transportGroup: ButtonGroup?
     private var musicView: MusicView?
     private var claudeView: ClaudeBarView?
     private var sessionsView: SessionsBarView?
@@ -137,8 +138,8 @@ public enum TouchFeedback: Sendable {
         strip = nil
         bars = [:]
         suggestionButtons = []
-        keyButtons = []
-        transportButtons = []
+        brightnessGroup = nil
+        transportGroup = nil
         musicView = nil
         claudeView = nil
         sessionsView = nil
@@ -256,6 +257,13 @@ public enum TouchFeedback: Sendable {
         refresh()
     }
 
+    /// The limits, for the free space of the Claude bar.
+    public func showUsage(_ new: ClaudeUsage?) {
+        guard new != usage else { return }
+        usage = new
+        if presented == .claude { refresh() }
+    }
+
     // MARK: Sessions
 
     /// Sessions for the sessions bar and for the marks in the Claude bar. Does not open a bar.
@@ -334,13 +342,15 @@ public enum TouchFeedback: Sendable {
             }
         case .layout:
             let canPost = SystemControls.canPostKeys
-            keyButtons.forEach { $0.setAvailable(canPost) }
-            transportButtons.forEach { $0.setAvailable(canPost || track != nil) }
+            // What cannot work yet is left out; the rest gets its room.
+            brightnessGroup?.isHidden = !canPost
+            transportGroup?.isHidden = !canPost && track == nil
         case .music:
             if let track { musicView?.show(track) }
         case .claude:
             claudeView?.show(claudeActions)
             claudeView?.show(chips)
+            claudeView?.show(usage)
         case .sessions:
             if sessionsNeedOrder { sessionsView?.arrange(chips) } else { sessionsView?.update(chips) }
             sessionsNeedOrder = false
@@ -370,9 +380,8 @@ public enum TouchFeedback: Sendable {
         }
         let id = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.\(kind)")
         if let row = content as? NSStackView {
-            for case let button as PillButton in row.arrangedSubviews {
-                button.onTouch = { [weak self] in self?.onTouch?(.press) }
-            }
+            let buttons = row.arrangedSubviews.flatMap { ($0 as? ButtonGroup)?.buttons ?? [$0 as? PillButton].compactMap { $0 } }
+            for button in buttons { button.onTouch = { [weak self] in self?.onTouch?(.press) } }
         }
         let item = NSCustomTouchBarItem(identifier: id)
         item.view = content
@@ -432,16 +441,18 @@ public enum TouchFeedback: Sendable {
         return view
     }
 
-    private func makeLayout() -> NSView {
-        func key(_ symbol: String, _ label: String, _ key: SystemControls.MediaKey) -> PillButton {
-            let button = PillButton(symbol: symbol, label: label)
+    func makeLayout() -> NSStackView {
+        func key(_ symbol: String, _ label: String, _ key: SystemControls.MediaKey, _ tint: NSColor) -> PillButton {
+            let button = PillButton(color: .pill)
+            button.setSymbol(symbol, label: label, tint: tint)
             button.onPress = { SystemControls.press(key) }
             return button
         }
         /// Talks to the known player if there is one, otherwise sends the media key.
-        func transport(_ symbol: String, _ label: String, _ key: SystemControls.MediaKey,
+        func player(_ symbol: String, _ label: String, _ key: SystemControls.MediaKey,
                        _ callback: @escaping (TouchBarPresenter) -> (() -> Void)?) -> PillButton {
-            let button = PillButton(symbol: symbol, label: label)
+            let button = PillButton(color: .pill)
+            button.setSymbol(symbol, label: label, tint: .musicTint)
             button.onPress = { [weak self] in
                 if let self, self.track != nil, let action = callback(self) { action() } else { SystemControls.press(key) }
             }
@@ -454,14 +465,26 @@ public enum TouchFeedback: Sendable {
             self?.hideLayout()
             SystemControls.screenshot()
         }
-        keyButtons = [key("sun.min.fill", "Dunkler", .brightnessDown),
-                      key("sun.max.fill", "Heller", .brightnessUp)]
-        transportButtons = [transport("backward.fill", "Zurück", .previous) { $0.onPrevious },
-                            transport("playpause.fill", "Wiedergabe/Pause", .playPause) { $0.onPlayPause },
-                            transport("forward.fill", "Weiter", .next) { $0.onNext }]
-        let volume = [key("speaker.slash.fill", "Ton aus", .mute),
-                      key("speaker.wave.1.fill", "Leiser", .volumeDown),
-                      key("speaker.wave.3.fill", "Lauter", .volumeUp)]
-        return makeRow([close] + keyButtons + volume + transportButtons + [shot], spacing: 6)
+        let brightness = ButtonGroup([key("sun.min.fill", "Dunkler", .brightnessDown, .sunTint),
+                                      key("sun.max.fill", "Heller", .brightnessUp, .sunTint)])
+        let transport = ButtonGroup([player("backward.fill", "Zurück", .previous) { $0.onPrevious },
+                                     player("playpause.fill", "Wiedergabe/Pause", .playPause) { $0.onPlayPause },
+                                     player("forward.fill", "Weiter", .next) { $0.onNext }])
+        let volume = ButtonGroup([key("speaker.slash.fill", "Ton aus", .mute, .soundTint),
+                                  key("speaker.wave.1.fill", "Leiser", .volumeDown, .soundTint),
+                                  key("speaker.wave.3.fill", "Lauter", .volumeUp, .soundTint)])
+        brightnessGroup = brightness
+        transportGroup = transport
+
+        let row = NSStackView(views: [close, brightness, volume, transport, shot])
+        row.orientation = .horizontal
+        row.distribution = .fill
+        row.spacing = 8
+        close.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        for button in brightness.buttons + volume.buttons.dropFirst() + transport.buttons + [shot] {
+            button.widthAnchor.constraint(equalTo: volume.buttons[0].widthAnchor).isActive = true
+        }
+        fillWidth(row)
+        return row
     }
 }

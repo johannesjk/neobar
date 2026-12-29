@@ -7,6 +7,10 @@ extension NSColor {
     static let pillPressed = NSColor(white: 0.48, alpha: 1)
     static let stopFill = NSColor(srgbRed: 0.30, green: 0.07, blue: 0.07, alpha: 1)
     static let stopEdge = NSColor(srgbRed: 0.95, green: 0.33, blue: 0.30, alpha: 1)
+    /// Symbol tints, one per group of controls.
+    static let sunTint = NSColor(srgbRed: 1.00, green: 0.84, blue: 0.45, alpha: 1)
+    static let soundTint = NSColor(srgbRed: 0.56, green: 0.80, blue: 1.00, alpha: 1)
+    static let musicTint = NSColor(srgbRed: 1.00, green: 0.64, blue: 0.74, alpha: 1)
     static let claudeWarm = NSColor(srgbRed: 0.83, green: 0.44, blue: 0.31, alpha: 1)
 }
 
@@ -168,8 +172,8 @@ final class PillButton: NSButton {
         }
     }
 
-    func setSymbol(_ name: String, label: String) {
-        withoutAnimation { symbol.contents = whiteSymbol(name, size: 15) }
+    func setSymbol(_ name: String, label: String, tint: NSColor = .white) {
+        withoutAnimation { symbol.contents = symbolBitmap(name, size: 15, weight: .medium, colors: [tint]) }
         setAccessibilityLabel(label)
     }
 
@@ -356,6 +360,28 @@ func fillWidth(_ view: NSView) {
     wide.priority = .fittingSizeCompression
     wide.isActive = true
     view.setContentHuggingPriority(.init(1), for: .horizontal)
+}
+
+/// Buttons that belong together, joined into one rounded shape.
+final class ButtonGroup: NSStackView {
+    let buttons: [PillButton]
+
+    init(_ buttons: [PillButton]) {
+        self.buttons = buttons
+        super.init(frame: .zero)
+        orientation = .horizontal
+        distribution = .fillEqually
+        spacing = 1
+        wantsLayer = true
+        layer?.roundCorners(9)
+        layer?.masksToBounds = true
+        for button in buttons {
+            button.layer?.cornerRadius = 0
+            addArrangedSubview(button)
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 }
 
 /// Equal-width row that takes whatever width the bar offers.

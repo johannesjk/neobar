@@ -28,10 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Newest context asked for; `current` is the one on display.
     private var latest: TypingContext?
     private var generation = 0
+    private var warm = false
     private var lastExternalApp: NSRunningApplication?
 
     private var enabled: Bool {
-        get { defaults.object(forKey: "suggestionsEnabled") as? Bool ?? true }
+        get { defaults.object(forKey: "suggestionsEnabled") as? Bool ?? false }
         set { defaults.set(newValue, forKey: "suggestionsEnabled") }
     }
     private var hapticsOn: Bool {
@@ -87,7 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         music.start()
 
         claudeStatus.onActivity = { [weak self] activity in self?.companion.setActivity(activity) }
-        claudeStatus.onUsage = { [weak self] usage in self?.companion.setUsage(usage) }
+        claudeStatus.onUsage = { [weak self] usage in
+            self?.companion.setUsage(usage)
+            self?.presenter.showUsage(usage)
+        }
         claudeStatus.onSessions = { [weak self] sessions in
             guard let self else { return }
             self.sessions = sessions
@@ -112,12 +116,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(appActivated(_:)),
             name: NSWorkspace.didActivateApplicationNotification, object: nil)
-        queue.async { [engine] in engine.warmUp() }
         // Posted by macOS when an Accessibility permission changes; saves polling for it.
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(trustChanged),
             name: Notification.Name("com.apple.accessibility.api"), object: nil)
-        if enabled { monitor.start() }
+        if enabled { startSuggestions() }
     }
 
     @objc private func trustChanged() {
@@ -125,8 +128,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startIfAllowed() }
     }
 
+    /// Off by default: until then nothing is read and no dictionary is loaded.
+    private func startSuggestions() {
+        if !warm {
+            warm = true
+            queue.async { [engine] in engine.warmUp() }
+        }
+        monitor.start()
+    }
+
     private func startIfAllowed() {
-        if enabled, monitor.isTrusted { monitor.start() }
+        if enabled, monitor.isTrusted { startSuggestions() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -210,8 +222,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, "Bedienungshilfen freigeben …", #selector(requestTrust))
             menu.addItem(.separator())
         }
-        add(menu, "Wortvorschläge", #selector(toggleSuggestions)).state = enabled ? .on : .off
-        if let app = lastExternalApp, let id = app.bundleIdentifier {
+        add(menu, "Wortvorschläge (Test)", #selector(toggleSuggestions)).state = enabled ? .on : .off
+        if enabled, let app = lastExternalApp, let id = app.bundleIdentifier {
             let item = add(menu, "Vorschläge in \(app.localizedName ?? id)", #selector(toggleApp(_:)))
             item.representedObject = id
             item.state = blockedApps.contains(id) ? .off : .on
@@ -253,7 +265,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleSuggestions() {
         enabled.toggle()
-        if enabled { monitor.start() } else { monitor.stop(); update(nil) }
+        if enabled {
+            if monitor.isTrusted { startSuggestions() } else { monitor.requestTrust() }
+        } else { monitor.stop(); update(nil) }
     }
 
     @objc private func toggleApp(_ sender: NSMenuItem) {

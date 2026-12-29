@@ -1,0 +1,92 @@
+import AppKit
+import Shared
+
+/// The Claude limits in words, for the free space of the Claude bar. The figure beside it has only
+/// room for one number. Still pictures: drawn when a value changes, never by a timer.
+final class UsageMetersView: NSView {
+    static let meterWidth: CGFloat = 112
+    static let gap: CGFloat = 12
+
+    private struct Meter: Equatable {
+        let name: String
+        let percent: Int
+        let reset: String
+    }
+
+    private var meters: [Meter] = []
+    private var stale = false
+    /// How many fit; set by the bar.
+    var visible = 0 { didSet { if visible != oldValue { needsDisplay = true } } }
+
+    var count: Int { meters.count }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    static func width(_ count: Int) -> CGFloat {
+        count == 0 ? 0 : CGFloat(count) * meterWidth + CGFloat(count - 1) * gap
+    }
+
+    /// Returns true when the number of meters changed.
+    func show(_ usage: ClaudeUsage?, now: Date = Date()) -> Bool {
+        let next = (usage?.limits ?? []).prefix(2).map { limit -> Meter in
+            Meter(name: limit.name, percent: Int(limit.usedPercent.rounded()),
+                  reset: limit.resetsAt.map { Self.end($0, now: now) } ?? "")
+        }
+        let old = usage.map { now.timeIntervalSince($0.measuredAt) > 15 * 60 } ?? false
+        guard next != meters || old != stale else { return false }
+        let changed = next.count != meters.count
+        meters = next
+        stale = old
+        setAccessibilityValue(meters.map { "\($0.name) \($0.percent) Prozent, \($0.reset)" }.joined(separator: "; "))
+        needsDisplay = true
+        return changed
+    }
+
+    /// A clock time stays true without a redraw; "2 h left" would not.
+    static func end(_ date: Date, now: Date) -> String {
+        if date.timeIntervalSince(now) < 20 * 3600 {
+            return "bis " + date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(german))
+        }
+        return "bis " + date.formatted(.dateTime.weekday(.abbreviated).locale(german))
+    }
+
+    private static let german = Locale(identifier: "de_DE")
+
+    override func draw(_ dirtyRect: NSRect) {
+        for (i, meter) in meters.prefix(visible).enumerated() {
+            draw(meter, x: CGFloat(i) * (Self.meterWidth + Self.gap))
+        }
+    }
+
+    private func draw(_ meter: Meter, x: CGFloat) {
+        let alpha: CGFloat = stale ? 0.45 : 1
+        let color: NSColor = meter.percent >= 90 ? .systemRed : meter.percent >= 70 ? .systemOrange : .claudeWarm
+        func text(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, _ ink: NSColor) -> NSAttributedString {
+            NSAttributedString(string: s, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight),
+                .foregroundColor: ink.withAlphaComponent(alpha)])
+        }
+        let grey = NSColor(white: 0.68, alpha: 1)
+        text(meter.name, 11, .medium, grey).draw(at: NSPoint(x: x, y: 13))
+        let value = text("\(meter.percent) %", 13, .semibold, .white)
+        value.draw(at: NSPoint(x: x + Self.meterWidth - value.size().width, y: 12))
+
+        let reset = text(meter.reset, 10, .regular, grey)
+        let room = meter.reset.isEmpty ? 0 : reset.size().width + 6
+        reset.draw(at: NSPoint(x: x + Self.meterWidth - reset.size().width, y: 0))
+        let track = NSRect(x: x, y: 4, width: Self.meterWidth - room, height: 4)
+        NSColor(white: 0.26, alpha: alpha).setFill()
+        NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+        var fill = track
+        fill.size.width = max(4, track.width * min(1, CGFloat(meter.percent) / 100))
+        color.withAlphaComponent(alpha).setFill()
+        if meter.percent > 0 { NSBezierPath(roundedRect: fill, xRadius: 2, yRadius: 2).fill() }
+    }
+}

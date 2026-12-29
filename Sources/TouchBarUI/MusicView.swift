@@ -43,7 +43,7 @@ final class MusicView: NSStackView {
             card.addSubview(view)
         }
         for button in [close, previous, playPause, next] {
-            button.widthAnchor.constraint(equalToConstant: 52).isActive = true
+            button.widthAnchor.constraint(equalToConstant: button === close ? 40 : 52).isActive = true
             button.setContentHuggingPriority(.required, for: .horizontal)
         }
         titleLabel.setContentCompressionResistancePriority(.init(3), for: .horizontal)
@@ -58,7 +58,7 @@ final class MusicView: NSStackView {
             text.trailingAnchor.constraint(lessThanOrEqualTo: card.trailingAnchor, constant: -10),
             text.centerYAnchor.constraint(equalTo: card.centerYAnchor, constant: -1),
         ])
-        [close, card, previous, playPause, next].forEach(addArrangedSubview)
+        [close, card, ButtonGroup([previous, playPause, next])].forEach(addArrangedSubview)
         fillWidth(self)
     }
 

@@ -19,11 +19,13 @@ final class ClaudeBarView: NSView {
     private var buttons: [PillButton] = []
     private var stop: PillButton?
     private let marks = SessionMarksView()
+    private let meters = UsageMetersView()
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 30))
         addSubview(close)
         addSubview(marks)
+        addSubview(meters)
         fillWidth(self)
     }
 
@@ -58,6 +60,10 @@ final class ClaudeBarView: NSView {
 
     func show(_ sessions: [ClaudeSessionChip]) {
         if marks.show(sessions) { needsLayout = true }
+    }
+
+    func show(_ usage: ClaudeUsage?) {
+        if meters.show(usage) { needsLayout = true }
     }
 
     override func layout() {
@@ -95,6 +101,12 @@ final class ClaudeBarView: NSView {
             buttons[i].frame = NSRect(x: x, y: 0, width: width, height: height)
             x += width + Self.gap
         }
+        // Whatever is left between the actions and "stop" belongs to the limits.
+        let free = right - x
+        let fitting = (0...meters.count).last { UsageMetersView.width($0) + Self.stopDistance <= free } ?? 0
+        meters.visible = fitting
+        let used = UsageMetersView.width(fitting)
+        meters.frame = NSRect(x: (x + (free - used) / 2).rounded(), y: 0, width: used, height: height)
     }
 }
 
