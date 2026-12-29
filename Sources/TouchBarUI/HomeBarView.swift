@@ -282,7 +282,9 @@ final class HomeBarView: NSView {
         if !isVideo { showVideo(false) }
         else if cinema != isCinema {
             isCinema = cinema
-            if cinema, !isOverviewOpen { showVideo(true) } else if !cinema { showVideo(false) }
+            if cinema, isVideoOpen { turnVideo(animated: true) }
+            else if cinema, !isOverviewOpen { showVideo(true) }
+            else if !cinema { showVideo(false) }
             restLater()
         }
         if isVideo, card.isOpen { showMusic(false) }
@@ -314,17 +316,24 @@ final class HomeBarView: NSView {
     }
 
     /// The places of brightness, volume and camera, one of them perhaps as a slider.
-    private func keyFrames(open: SystemLevel?) -> [NSRect] {
+    private func keyFrames(open: SystemLevel?, cinema: Bool) -> [NSRect] {
         var x = bounds.width
         let widths: [CGFloat] = open == nil ? [Self.keyWidth, Self.keyWidth, Self.keyWidth]
             : [open == .brightness ? Self.sliderWidth : Self.smallKeyWidth, open == .volume ? Self.sliderWidth : Self.smallKeyWidth, Self.smallKeyWidth]
+        if cinema {
+            let end = widths[2], volume = bounds.width - widths[1]
+            return [NSRect(x: volume - Self.gap - widths[0], y: 0, width: widths[0], height: bounds.height),
+                    NSRect(x: volume, y: 0, width: widths[1], height: bounds.height),
+                    NSRect(x: bounds.width - end, y: 0, width: end, height: bounds.height)]
+        }
         return widths.reversed().map { width in
             x -= width
             defer { x -= Self.gap }
             return NSRect(x: x, y: 0, width: width, height: bounds.height)
         }.reversed()
     }
-    private var keysX: CGFloat { keyFrames(open: openLevel)[0].minX }
+    /// In the usual bar, also while a video lies over it.
+    private var keysX: CGFloat { keyFrames(open: openLevel, cinema: false)[0].minX }
     private var foldedCardWidth: CGFloat { openLevel == nil ? Self.cardWidth : Self.smallCardWidth }
     private var cardX: CGFloat { keysX - Self.gap - foldedCardWidth }
     /// Open it reaches over the chats; the keys stay within reach.
@@ -366,12 +375,12 @@ final class HomeBarView: NSView {
     override func layout() {
         super.layout()
         let height = bounds.height
-        let places = keyFrames(open: openLevel)
+        let places = keyFrames(open: openLevel, cinema: hasCinemaKeys)
         // The open slider's key waits where it was: a finger may still be on it.
         for (key, place) in zip([brightness, volume, camera], places) where openLevel == nil || key !== self.key(openLevel!) {
             key.frame = place
         }
-        for (level, slider) in sliders { slider.frame = keyFrames(open: level)[level == .brightness ? 0 : 1] }
+        for (level, slider) in sliders { slider.frame = keyFrames(open: level, cinema: hasCinemaKeys)[level == .brightness ? 0 : 1] }
         placeContent()
         let flows = window != nil && !isAway && !laid.isAway && laid.size == bounds.size && !Motion.isReduced
         layOutContent(moves: flows && !isContentStill)
@@ -389,7 +398,7 @@ final class HomeBarView: NSView {
         app.frame = NSRect(x: bounds.width - Self.keyWidth, y: 0, width: Self.keyWidth, height: height)
         overview.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left - Self.keyWidth), height: height)
         hours.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left), height: height)
-        video.frame = hours.frame
+        video.frame = videoFrame
         let line = noChats.intrinsicContentSize
         noChats.frame = NSRect(x: left + 8, y: ((height - line.height) / 2).rounded(), width: line.width + 4, height: line.height)
         back.frame = NSRect(x: 0, y: 0, width: Self.backWidth, height: height)
@@ -608,26 +617,22 @@ final class HomeBarView: NSView {
             showOverview(false, animated: false)
             showHours(false, animated: false)
         }
+        layoutSubtreeIfNeeded()
         isVideoOpen = open
-        if !open { video.dropTouches() }
         video.isLive = isLive && open
         showBack(open || card.isOpen || isOverviewOpen || isHoursOpen, animated: animated)
         restLater()
-        let moves = animated && window != nil && !isAway
-        for view in under {
-            if !moves || view.isHidden { withoutAnimation { view.alphaValue = opacity(view) } }
-            else { Motion.fade(view, to: opacity(view), open ? 0.14 : 0.24, delay: open ? 0 : 0.12) }
-        }
-        if open {
-            video.isHidden = false
-            layoutSubtreeIfNeeded()
-            video.layoutSubtreeIfNeeded()
-        }
-        guard moves else {
-            withoutAnimation { video.alphaValue = open ? 1 : 0 }
-            video.isHidden = !open
-            return
-        }
+        turnVideo(animated: animated)
+    }
+
+    /// Brings the video and everything beside or under it to where `isVideoOpen` and `isCinema` say.
+    private func turnVideo(animated: Bool) {
+        let open = isVideoOpen, moves = animated && window != nil && !isAway
+        // Over a card the two swap while they look the same; without one there is only a fade.
+        let folds = moves && !card.isHidden && !Motion.isReduced
+        let hadKeys = !camera.takesTouches, keys = [brightness, volume], old = keys.map(\.frame)
+        camera.takesTouches = !hasCinemaKeys
+        if open { video.isHidden = false }
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
@@ -635,13 +640,46 @@ final class HomeBarView: NSView {
                 self.video.isHidden = !self.isVideoOpen
             }
         }
-        Motion.fade(video, to: open ? 1 : 0, open ? 0.12 : 0.2)
-        if open, !Motion.isReduced {
-            // It grows out of the card in both directions.
-            if !card.isHidden { Motion.slide(video, from: card.frame, .spring(stiffness: 210, damping: 25)) }
-            video.unfold()
+        video.fold(open: open, to: videoFrame, animated: moves)
+        // What lies below takes its place unseen.
+        laid.shown = []
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        if moves { Motion.fade(video, to: open ? 1 : 0, open ? 0.1 : folds ? 0.12 : 0.2, delay: open || !folds ? 0 : 0.46) }
+        else { withoutAnimation { video.alphaValue = open ? 1 : 0 } }
+        if moves, !Motion.isReduced {
+            // In step with the video's edge.
+            for (key, frame) in zip(keys, old) where key.frame != frame { key.slide(from: frame, VideoBarView.pace(opens: open)) }
+        }
+        for view in under {
+            if !moves || view.isHidden { withoutAnimation { view.alphaValue = opacity(view) }; continue }
+            if view === camera, hadKeys || hasCinemaKeys {
+                // Volume moves over its place.
+                Motion.fade(view, to: opacity(view), 0.14, delay: opacity(view) > 0 ? 0.16 : 0)
+                continue
+            }
+            let isContent = view === sessions || view === usage || view === now
+            // The keys and the card lie below: the view covers them and lets them out again.
+            if folds, !isContent {
+                Motion.fade(view, to: opacity(view), 0.01, delay: opacity(view) > 0 ? 0 : 0.45)
+                continue
+            }
+            Motion.fade(view, to: opacity(view), open ? 0.14 : 0.25, delay: open ? 0 : 0.14)
+            if !open, isContent, !Motion.isReduced {
+                view.layer.map { Motion.grow($0, from: 0.94, .spring(stiffness: 220, damping: 20), delay: 0.14) }
+            }
         }
         CATransaction.commit()
+    }
+
+    /// Beside the cinema brightness and volume stay within reach; the camera makes room.
+    private var hasCinemaKeys: Bool { isVideoOpen && isCinema }
+
+    /// Folded it lies over the card.
+    private var videoFrame: NSRect {
+        guard isVideoOpen else { return cardFrame(open: false) }
+        let left = Self.backWidth + Self.gap, right = hasCinemaKeys ? keyFrames(open: openLevel, cinema: true)[0].minX - Self.gap : bounds.width
+        return NSRect(x: left, y: 0, width: max(0, right - left), height: bounds.height)
     }
 
     /// True only while the bar is on the display and that is awake.
@@ -800,13 +838,14 @@ final class HomeBarView: NSView {
     private func key(_ level: SystemLevel) -> FaceKey { level == .brightness ? brightness : volume }
 
     private func opacity(_ view: NSView) -> CGFloat {
-        if isOverviewOpen || isHoursOpen || isVideoOpen { return 0 }
+        let staysInCinema = hasCinemaKeys && (view === brightness || view === volume)
+        if isOverviewOpen || isHoursOpen || isVideoOpen && !staysInCinema { return 0 }
         if card.isOpen, view === sessions || view === usage || view === now { return 0 }
         return (view === brightness && SystemLevel.brightness.value == nil) || (view === volume && SystemLevel.volume.value == nil) ? 0.35 : 1
     }
 
     private func place(of level: SystemLevel) -> CGRect {
-        let place = keyFrames(open: openLevel)[level == .brightness ? 0 : 1]
+        let place = keyFrames(open: openLevel, cinema: hasCinemaKeys)[level == .brightness ? 0 : 1]
         return sliders[level]!.convert(place, from: self)
     }
 
@@ -836,6 +875,7 @@ final class HomeBarView: NSView {
         if let new, let slider = sliders[new], slider.isHidden { start = slider.convert(key(new).frame, from: self) }
         openLevel = new
         let moves = animated && window != nil && !Motion.isReduced
+        if isVideoOpen { video.fold(open: true, to: videoFrame, animated: animated && !isAway, pace: LevelSlider.pace(opens: new != nil)) }
         // The card takes its new place by itself, with all that is in it.
         stretchCard(open: card.isOpen, animated: animated && !card.isHidden)
         isContentStill = true

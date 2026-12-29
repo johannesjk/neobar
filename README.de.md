@@ -20,7 +20,7 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 - **Nutzung:** Zeigt, wie viel deiner Claude-Limits verbraucht ist. Braucht das Zusatzmodul unten.
 - **Wortvorschläge:** Drei Wörter beim Tippen, auf deinem Mac berechnet. Noch ein Test und deshalb ausgeschaltet. Einschalten im Menü unter „Wortvorschläge (Test)“.
 - **Musik:** Spotify und Apple Music. Gebaut, mit echter Wiedergabe noch ungetestet. YouTube Music läuft über eine kleine Chrome-Erweiterung.
-- **YouTube-Videos:** Über dieselbe Erweiterung, neu und noch im Test. Ein Tipp auf die Karte oder das Vollbild öffnet das Video über die ganze Leiste. Die Zeitleiste zeigt Kapitel als Lücken und die meistgesehenen Stellen als Hügel. Beim Ziehen siehst du Bild und Kapitel der Stelle. Dazu 10 Sekunden vor und zurück, Untertitel, Tempo, Restzeit und wann das Video endet.
+- **YouTube-Videos:** Über dieselbe Erweiterung, neu und noch im Test. Ein Tipp auf die Karte oder das Vollbild öffnet das Video über die ganze Leiste. Die Zeitleiste zeigt Kapitel als Lücken und die meistgesehenen Stellen als Hügel. Beim Ziehen siehst du Bild und Kapitel der Stelle. Dazu 10 Sekunden vor und zurück, Untertitel, Tempo, Restzeit und wann das Video endet. Im Vollbild bleiben Helligkeit und Lautstärke daneben stehen.
 
 Die NeoBar-Leiste verdeckt die Touch-Bar-Tasten anderer Apps. Ein Tipp aufs Männchen holt sie nach vorn. Öffnest du Kontrollzentrum oder Spotlight, nimmt macOS der Leiste den Platz weg. NeoBar zeigt sie solange über die ganze Breite, damit alles bedienbar bleibt.
 

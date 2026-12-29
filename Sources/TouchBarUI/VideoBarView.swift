@@ -5,6 +5,7 @@ import Shared
 /// A YouTube video over the whole bar: its picture, title or chapter, the line, what is left of it and when
 /// it ends, ten seconds back and on, subtitles and speed. Under a finger the picture shows that place.
 /// In full screen the ground is black and it stays. Nothing in here moves by itself.
+/// Folded it lies exactly over the music card and looks like it, so opening and closing are one movement.
 final class VideoBarView: NSView {
     var onTouch: (() -> Void)?
     /// The finger passed a step on the line; a new chapter counts as a touch.
@@ -19,14 +20,20 @@ final class VideoBarView: NSView {
     /// True only while it is on the bar and the display is awake.
     var isLive = false { didSet { if isLive != oldValue { refresh() } } }
     private(set) var isHeld = false
+    private(set) var isOpen = false
+    /// The parts keep their open places while the view folds over them.
+    private var openWidth: CGFloat = 820
+    private var extras: [NSView] { [line, left, end, back, forward, captions, speed] }
 
+    /// The card's own ground, seen while folded, so that the two can swap unnoticed.
+    private let cardGround = CALayer(), cover = CALayer(), mirrored = CALayer()
     private let picture = CALayer()
     private let title = VideoBarView.label(13, .semibold, 1), detail = VideoBarView.label(11, .regular, 0.74)
     private let left = VideoBarView.label(12, .semibold, 1), end = VideoBarView.label(11, .regular, 0.74)
     private let line = VideoLine()
     private let back = PillButton(symbol: "gobackward.10", label: "10 Sekunden zurück")
     private let forward = PillButton(symbol: "goforward.10", label: "10 Sekunden vor")
-    private let playPause = PillButton(color: .pillStrong)
+    private let playPause = PillButton(color: .clear)
     private let mark = PlayPauseMark()
     private let captions = PillButton(symbol: "captions.bubble", label: "Untertitel")
     private let speed = PillButton(color: .pill)
@@ -53,6 +60,18 @@ final class VideoBarView: NSView {
         wantsLayer = true
         layer?.roundCorners(10)
         layer?.masksToBounds = true
+        cardGround.anchorPoint = .zero
+        cardGround.bounds = CGRect(x: 0, y: 0, width: 1010, height: 30)
+        cover.anchorPoint = .zero
+        cover.bounds = CGRect(origin: .zero, size: CoverGround.size)
+        cardGround.addSublayer(cover)
+        // The cover ends before the open width does; its mirror image goes on without an edge.
+        mirrored.anchorPoint = .zero
+        mirrored.bounds = cover.bounds
+        mirrored.position = CGPoint(x: 2 * CoverGround.size.width, y: 0)
+        mirrored.transform = CATransform3DMakeScale(-1, 1, 1)
+        cardGround.addSublayer(mirrored)
+        layer?.addSublayer(cardGround)
         picture.contentsGravity = .resizeAspectFill
         picture.masksToBounds = true
         picture.roundCorners(7)
@@ -81,6 +100,7 @@ final class VideoBarView: NSView {
             self.expect(next)
             self.onRate?(rate)
         }
+        extras.forEach { $0.alphaValue = 0 }
         line.onHold = { [weak self] in self?.hold($0) }
         line.onLeave = { [weak self] in self?.leave(lifted: $0) }
     }
@@ -112,7 +132,12 @@ final class VideoBarView: NSView {
         refresh()
     }
 
-    func show(artwork new: CGImage?, color: NSColor) {
+    func show(artwork new: CGImage?, ground: CGImage? = nil, color: NSColor) {
+        withoutAnimation {
+            cover.contents = ground
+            mirrored.contents = ground
+            cardGround.backgroundColor = color.cgColor
+        }
         artwork = new
         self.color = color
         paint()
@@ -170,7 +195,7 @@ final class VideoBarView: NSView {
             let on = new.video?.captions
             captions.setSymbol("captions.bubble", label: on == true ? "Untertitel aus" : "Untertitel an")
             captions.fillColor = on == true ? .pillPressed : .pill
-            captions.setAvailable(on != nil)
+            enable(captions, on != nil)
             paint()
         }
         if new.rate != old?.rate {
@@ -192,9 +217,10 @@ final class VideoBarView: NSView {
         timer?.invalidate()
         timer = nil
         guard let info else { return }
+        if line.isHidden == hasLine { needsLayout = true }
         line.isHidden = !hasLine
-        back.setAvailable(hasLine)
-        forward.setAvailable(hasLine)
+        enable(back, hasLine)
+        enable(forward, hasLine)
         guard hasLine, let duration = info.duration, let position = info.position(at: Date()) else {
             write(info.title, info.artist)
             left.stringValue = info.video?.isLive == true ? "LIVE" : ""
@@ -204,7 +230,7 @@ final class VideoBarView: NSView {
         line.show(details, duration: duration)
         guard !isHeld else { return }
         line.show(position / duration)
-        if let i = chapter(at: position), !details.chapters[i].title.isEmpty { write(details.chapters[i].title, info.title) }
+        if isOpen, let i = chapter(at: position), !details.chapters[i].title.isEmpty { write(details.chapters[i].title, info.title) }
         else { write(info.title, info.artist) }
         let rest = max(0, duration - position) / info.rate
         left.stringValue = Self.left(rest)
@@ -281,6 +307,7 @@ final class VideoBarView: NSView {
             isHeld = true
             timer?.invalidate()
             timer = nil
+            swapWords()
             onTouch?()
         } else if chapter != heldChapter { onTouch?() } else if step != heldStep { onTick?() }
         heldChapter = chapter
@@ -296,43 +323,153 @@ final class VideoBarView: NSView {
         guard isHeld else { return }
         isHeld = false
         asked = nil
+        swapWords()
         setPicture(artwork)
         if lifted, let duration = info?.duration { go(to: line.fraction * duration) } else { refresh() }
     }
 
     // MARK: Places
 
-    /// The hill rises and the keys come in one after the other.
-    func unfold() {
-        guard window != nil, !Motion.isReduced else { return }
-        line.rise()
-        for (i, button) in [back, playPause, forward, captions, speed].enumerated() {
-            button.layer.map { Motion.grow($0, from: 0.6, .spring(stiffness: 260, damping: 18), delay: 0.04 * Double(i)) }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard isOpen, let hit = super.hitTest(point) else { return nil }
+        return fading.contains { $0.alphaValue == 0 && hit.isDescendant(of: $0) } ? self : hit
+    }
+
+    private var fading: [NSView] { [title, detail, playPause] + extras }
+
+    /// Takes the new frame as one piece: picture, words and pause travel between their places here and on the
+    /// card, and the other keys come out of pause and go back under it. Open already, it only makes room.
+    func fold(open: Bool, to new: NSRect, animated: Bool, pace: Motion.Pace? = nil) {
+        let stays = open && isOpen
+        let buttons = [back, forward, captions, speed], times = [left, end]
+        let travellers: [NSView] = [title, detail, playPause] + buttons + (stays ? times : [])
+        let old = frame, oldFrames = travellers.map(\.frame), oldPicture = picture.frame.width, oldLine = line.frame
+        let alphas = fading.map(\.alphaValue)
+        if !open { dropTouches() }
+        isOpen = open
+        withoutAnimation {
+            frame = new
+            refresh()
+            needsLayout = true
+            layoutSubtreeIfNeeded()
         }
+        guard animated, window != nil else {
+            if !stays { withoutAnimation { cardGround.opacity = open ? 0 : 1 } }
+            return
+        }
+        if !stays { Motion.glide(cardGround, "opacity", to: open ? 0 : 1, .ease(open ? 0.3 : 0.24), delay: open ? 0.04 : 0.02) }
+        for (view, alpha) in zip(fading, alphas) where view.alphaValue != alpha {
+            let shows = view.alphaValue > alpha
+            withoutAnimation { view.alphaValue = alpha }
+            let turn = buttons.firstIndex { $0 === view }.map { 0.06 + 0.03 * Double($0) } ?? 0.1
+            Motion.fade(view, to: shownAlpha(view), shows ? 0.22 : 0.08, delay: shows ? turn : 0)
+        }
+        guard !Motion.isReduced else { return }
+        let pace = pace ?? Self.pace(opens: open)
+        Motion.slide(self, from: old, pace)
+        for (view, frame) in zip(travellers, oldFrames) where view.frame != frame { Motion.slide(view, from: frame, pace) }
+        let more = oldPicture - picture.frame.width
+        Motion.follow(picture, "bounds.size.width", by: more, pace)
+        Motion.follow(picture, "position.x", by: more / 2, pace)
+        if stays, let layer = line.layer, line.frame.width > 1 {
+            // Drawn anew for its width, so it starts stretched or squeezed.
+            Motion.follow(layer, "position.x", by: oldLine.minX - line.frame.minX, pace)
+            Motion.follow(layer, "transform.scale.x", by: oldLine.width / line.frame.width - 1, pace)
+        }
+        guard open, !stays else { return }
+        line.rise()
+        for (i, view) in buttons.enumerated() where view.alphaValue > 0 {
+            view.layer.map { Motion.grow($0, from: 0.6, .spring(stiffness: 260, damping: 18), delay: 0.06 + 0.03 * Double(i)) }
+        }
+    }
+
+    static func pace(opens: Bool) -> Motion.Pace {
+        opens ? .spring(stiffness: 210, damping: 25) : .spring(stiffness: 150, damping: 20.5)
+    }
+
+    // What fits. Beside brightness and volume the words give way to the line; under a finger
+    // they take the place of the keys.
+    private var isNarrow: Bool { openWidth < 760 }
+    private var wordsAreAside: Bool { isNarrow && hasLine }
+    private var wordsCoverKeys: Bool { wordsAreAside && isHeld }
+
+    private func fits(_ view: NSView) -> Bool {
+        if view === speed || view === captions { return openWidth >= 560 }
+        if view === left || view === end { return openWidth >= 430 }
+        if view === back || view === forward { return openWidth >= 200 }
+        return view !== line || openWidth >= 240
+    }
+
+    private func shownAlpha(_ view: NSView) -> CGFloat {
+        if view === title || view === detail { return isOpen && wordsAreAside && !isHeld ? 0 : 1 }
+        if view === playPause { return wordsCoverKeys ? 0 : 1 }
+        guard isOpen, fits(view), view === line || !wordsCoverKeys else { return 0 }
+        return (view as? PillButton)?.isEnabled == false ? 0.35 : 1
+    }
+
+    /// The finger comes or goes: words and keys change places.
+    private func swapWords() {
+        guard wordsAreAside else { return }
+        let alphas = fading.map(\.alphaValue)
+        withoutAnimation {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        guard window != nil else { return }
+        // The words leave at once, or they would lie over the line.
+        for (view, alpha) in zip(fading, alphas) where view.alphaValue > alpha {
+            withoutAnimation { view.alphaValue = alpha }
+            Motion.fade(view, to: shownAlpha(view), 0.14)
+        }
+    }
+
+    /// Like `setAvailable`, but a folded key stays invisible.
+    private func enable(_ button: PillButton, _ on: Bool) {
+        guard button.isEnabled != on else { return }
+        button.isEnabled = on
+        button.alphaValue = shownAlpha(button)
     }
 
     override func layout() {
         super.layout()
         let height = bounds.height
-        withoutAnimation { picture.frame = CGRect(origin: .zero, size: Self.pictureSize) }
-        var x = bounds.width
+        if isOpen { openWidth = bounds.width }
+        withoutAnimation { picture.frame = CGRect(x: 0, y: 0, width: isOpen ? Self.pictureSize.width : height, height: height) }
+        let width: CGFloat = isNarrow ? 40 : Self.button
+        var x = openWidth
         for button in [speed, captions, forward, playPause, back] {
-            x -= Self.button
-            button.frame = NSRect(x: x, y: 0, width: Self.button, height: height)
+            // Without room it waits under its neighbour.
+            guard button === playPause || fits(button) else { button.frame = NSRect(x: x - width, y: 0, width: width, height: height); continue }
+            x -= width
+            button.frame = NSRect(x: x, y: 0, width: width, height: height)
             x -= Self.gap
         }
-        mark.setFrameOrigin(NSPoint(x: ((Self.button - mark.frame.width) / 2).rounded(), y: (height - mark.frame.height) / 2))
         let time: CGFloat = 102, start = Self.pictureSize.width + 8
-        x -= time
+        if fits(left) { x -= time }
         left.frame = NSRect(x: x, y: 13, width: time - 2, height: 16)
         end.frame = NSRect(x: x, y: 1, width: time - 2, height: 14)
         x -= 10
         // Without a line the words get its place.
         let words = hasLine ? min(150, ((x - start) * 0.34).rounded()) : max(0, x - start)
+        let lineX = wordsAreAside ? start : start + words + 10
+        line.frame = NSRect(x: lineX, y: 0, width: max(40, x - lineX), height: height)
         let single = detail.stringValue.isEmpty
-        title.frame = NSRect(x: start, y: single ? 7 : 13, width: words, height: 16)
-        detail.frame = NSRect(x: start, y: 1, width: words, height: 14)
-        line.frame = NSRect(x: start + words + 10, y: 0, width: max(40, x - start - words - 10), height: height)
+        var place = NSRect(x: start, y: 0, width: words, height: 0)
+        if !isOpen {
+            // Folded: the places on the card.
+            place = NSRect(x: MusicCard.wordsX, y: 0, width: MusicCard.wordsWidth(bounds.width), height: 0)
+            for button in [speed, captions, forward, playPause, back] {
+                button.frame = NSRect(x: bounds.width - Self.button, y: 0, width: Self.button, height: height)
+            }
+        } else if wordsCoverKeys {
+            place = NSRect(x: line.frame.maxX + 12, y: 0, width: max(0, openWidth - line.frame.maxX - 20), height: 0)
+        }
+        title.frame = NSRect(x: place.minX, y: single ? 7 : 13, width: place.width, height: 16)
+        detail.frame = NSRect(x: place.minX, y: 1, width: place.width, height: 14)
+        mark.setFrameOrigin(NSPoint(x: ((playPause.frame.width - mark.frame.width) / 2).rounded(), y: (height - mark.frame.height) / 2))
+        withoutAnimation {
+            for view in fading where view.alphaValue != shownAlpha(view) { view.alphaValue = shownAlpha(view) }
+        }
     }
 }
 

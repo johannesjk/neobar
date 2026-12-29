@@ -25,7 +25,7 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 | **Word suggestions:** three words while you type, computed on your Mac | experimental and off by default; switch it on in the menu |
 | **Now playing:** Spotify and Apple Music | built, not yet tested with real playback |
 | **YouTube Music** through a small Chrome extension | works |
-| **YouTube videos** through the same extension: tap the card, or go full screen, and the video takes the whole bar. The line has a gap at every chapter and a hill over the most watched parts; under a finger you see the picture and chapter of that place. Also ten seconds back and on, subtitles, speed, time left and when the video ends | new, being tested |
+| **YouTube videos** through the same extension: tap the card, or go full screen, and the video takes the whole bar. The line has a gap at every chapter and a hill over the most watched parts; under a finger you see the picture and chapter of that place. Also ten seconds back and on, subtitles, speed, time left and when the video ends. In full screen brightness and volume stay beside it | new, being tested |
 
 NeoBar's bar covers the controls other apps put on the Touch Bar. A tap on the companion brings them to the front.
 

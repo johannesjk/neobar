@@ -46,6 +46,11 @@ final class MusicCard: NSView, FingerFollower {
     private var buttons: [PillButton] { extras + [playPause] }
 
     private static let buttonWidth: CGFloat = 46
+    static let wordsX: CGFloat = 38
+    /// On a folded card of this width.
+    static func wordsWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - buttonWidth - (width < 200 ? 2 : 30) - wordsX)
+    }
     private static let openButtonWidth: CGFloat = 50
     /// Of what is left beside the cover and the buttons.
     private var openWordsWidth: CGFloat { min(136, max(60, (bounds.width - 58 - 3 * Self.openButtonWidth) * 0.42).rounded()) }
@@ -289,9 +294,8 @@ final class MusicCard: NSView, FingerFollower {
         previous.frame = slot(isOpen ? 3 : 1)
         next.frame = slot(1)
         mark.setFrameOrigin(NSPoint(x: ((button - mark.frame.width) / 2).rounded(), y: (30 - mark.frame.height) / 2))
-        let end = bounds.width < 200 ? playPause.frame.minX - 2 : barsX - 6
         let splits = isOpen && hasLine
-        words.frame = NSRect(x: 38, y: 0, width: splits ? openWordsWidth : max(0, end - 38), height: 30)
+        words.frame = NSRect(x: Self.wordsX, y: 0, width: splits ? openWordsWidth : isOpen ? max(0, barsX - 6 - Self.wordsX) : Self.wordsWidth(bounds.width), height: 30)
         let lineX = 38 + openWordsWidth + 12
         // Folding, it fades out as it is.
         if isOpen || line.frame.width == 0 {

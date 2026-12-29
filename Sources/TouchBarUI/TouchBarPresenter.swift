@@ -262,7 +262,7 @@ public enum TouchFeedback: Sendable {
 
     private func applyArtwork() {
         if let artwork {
-            homeView?.video.show(artwork: picture, color: artwork.color)
+            homeView?.video.show(artwork: picture, ground: artwork.ground, color: artwork.color)
             refresh()
         }
     }
@@ -531,7 +531,7 @@ public enum TouchFeedback: Sendable {
         view.video.onRate = { [weak self] in self?.onRate?($0) }
         view.video.onPreview = { [weak self] in self?.onPreview?($0) }
         view.video.show(videoDetails)
-        if let artwork { view.video.show(artwork: picture, color: artwork.color) }
+        if let artwork { view.video.show(artwork: picture, ground: artwork.ground, color: artwork.color) }
         view.onSession = { [weak self] id in self?.onSession?(id) }
         view.onApp = { [weak self] in self?.onClaude?() }
         view.onOverviewClosed = { [weak self] in self?.refresh() }

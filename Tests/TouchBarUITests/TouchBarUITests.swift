@@ -127,6 +127,31 @@ import Shared
         #expect(!bar.goBack())
     }
 
+    /// Brightness and volume work beside the cinema; the camera is back afterwards.
+    @Test func cinemaKeepsBrightnessAndVolume() {
+        let bar = HomeBarView()
+        resize(bar, 900)
+        let keys = bar.subviews.compactMap { $0 as? FaceKey }
+        let usual = keys[2].frame
+        bar.show(track: video(fullscreen: true), artwork: nil)
+        bar.layoutSubtreeIfNeeded()
+        #expect(keys[0].alphaValue > 0 && keys[1].alphaValue > 0 && keys[2].alphaValue == 0)
+        #expect(keys[1].frame.maxX == 900 && bar.video.frame.maxX < keys[0].frame.minX)
+        #expect(!keys[2].takesTouches)
+        for level in [SystemLevel.volume, .brightness] {
+            keys[level == .brightness ? 0 : 1].onTap?()
+            bar.layoutSubtreeIfNeeded()
+            #expect(bar.openLevel == level && bar.isVideoOpen)
+            #expect(bar.video.frame.width > 300)
+            // The first step back only closes the slider.
+            #expect(bar.goBack())
+            #expect(bar.openLevel == nil && bar.isVideoOpen)
+        }
+        #expect(bar.goBack())
+        bar.layoutSubtreeIfNeeded()
+        #expect(!bar.isVideoOpen && keys[2].frame == usual && keys[2].alphaValue == 1 && keys[2].takesTouches)
+    }
+
     @Test func videoTimesFollowTheSpeed() {
         let now = Date()
         let fast = NowPlayingInfo(title: "V", artist: "", isPlaying: true, bundleID: "x", duration: 1000, elapsed: 100, timestamp: now, rate: 2)
