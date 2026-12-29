@@ -51,7 +51,9 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     private var extras: [PillButton] { [previous, next] }
     private var buttons: [PillButton] { extras + [playPause] }
 
-    private static let buttonWidth: CGFloat = 46
+    private static var buttonWidth: CGFloat { Theme.isDots ? 36 : 46 }
+    /// What a folded card needs for all it has to say.
+    var wish: CGFloat { Self.wordsX + max(title.intrinsicContentSize.width, artist.intrinsicContentSize.width).rounded(.up) + 8 + Self.barsRoom + Self.buttonWidth }
     static var wordsX: CGFloat { Theme.isDots ? 36 : Theme.isLight ? 34 : Theme.isLine ? 31 : 38 }
     /// The cover on a folded card.
     static var coverPlace: CGRect { Theme.isDots ? CGRect(x: 0, y: Dots.foot, width: Dots.height, height: Dots.height) : Theme.hasFoot ? Theme.isLight ? CGRect(x: 4, y: 4.5, width: 22, height: 22) : CGRect(x: 0, y: 6, width: 23, height: 23) : CGRect(x: 0, y: 0, width: 30, height: 30) }
@@ -71,7 +73,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     private static let danceTime: TimeInterval = 5
     private static let dot: CGFloat = 3
     private static func rest(_ i: Int) -> CGFloat {
-        Theme.isDots ? CGFloat((Dots.song(i + 1) * 3 + 3) / 4) * Dots.pitch : [8, 14, 10, 16, 7][i % 5]
+        Theme.isDots ? [1, 3, 5, 3, 1, 3, 7, 3, 1, 3, 5, 3, 1][i % 13] * Dots.pitch : [8, 14, 10, 16, 7][i % 5]
     }
 
     init() {
@@ -295,7 +297,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
             stage.mask = isDots ? Dots.mask() : nil
             for (i, bar) in bars.enumerated() {
                 bar.isHidden = i > 4 && !isDots
-                bar.anchorPoint = CGPoint(x: 0.5, y: isDots ? 0 : 0.5)
+                bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
                 bar.cornerRadius = isDots ? 0 : Self.barWidth / 2
                 bar.removeAnimation(forKey: "bars")
             }
@@ -331,12 +333,14 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         let lineX = 38 + openWordsWidth + 12
         // Folding, it fades out as it is.
         if isOpen || line.frame.width == 0 {
-            line.frame = NSRect(x: lineX, y: 0, width: max(60, bounds.width - 3 * Self.openButtonWidth - 8 - lineX), height: 30)
+            let width = max(60, bounds.width - 3 * Self.openButtonWidth - 8 - lineX)
+            // No half lamp at its end.
+            line.frame = NSRect(x: lineX, y: 0, width: Theme.isDots ? (width / Dots.pitch).rounded(.down) * Dots.pitch : width, height: 30)
         }
         line.isHidden = !hasLine
         let single = artist.stringValue.isEmpty
-        title.frame = NSRect(x: 0, y: (single ? 7 : 13) + Look.raise, width: words.bounds.width, height: 17)
-        artist.frame = NSRect(x: 0, y: 1 + Look.raiseLower, width: words.bounds.width, height: 14)
+        title.frame = NSRect(x: 0, y: (single ? 7 : 13 + Look.spread) + Look.raise, width: words.bounds.width, height: 17)
+        artist.frame = NSRect(x: 0, y: 1 - Look.spread + Look.raiseLower, width: words.bounds.width, height: 14)
         placeBars()
         updateProgress()
     }
@@ -349,7 +353,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
             stage.position = CGPoint(x: barsX, y: 0)
             for (i, bar) in bars.enumerated() {
                 bar.bounds = CGRect(x: 0, y: 0, width: Self.barWidth, height: info?.isPlaying == true ? Self.rest(i) : Self.dot)
-                bar.position = isDots ? CGPoint(x: (CGFloat(i) + 0.5) * Self.barWidth, y: Dots.foot) : CGPoint(x: CGFloat(i) * 5, y: 15 + Look.raise)
+                bar.position = isDots ? CGPoint(x: (CGFloat(i) + 0.5) * Self.barWidth, y: 15) : CGPoint(x: CGFloat(i) * 5, y: 15 + Look.raise)
             }
         }
     }

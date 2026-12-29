@@ -29,6 +29,9 @@ extension NSView {
     /// The lower one of two lines of text.
     static var raiseLower: CGFloat { Theme.isLine ? 3 : Theme.isLight ? 2 : 0 }
 
+    /// In the dots theme both lines of text reach the edges of the signs.
+    static var spread: CGFloat { Theme.isDots ? 1.5 : 0 }
+
     /// The ground of a button. Without tiles only a finger, or something that is switched on, shows.
     static func fill(_ color: NSColor) -> NSColor {
         guard !Theme.hasTiles else { return color }

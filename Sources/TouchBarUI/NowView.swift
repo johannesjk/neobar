@@ -8,7 +8,7 @@ import Shared
 final class NowView: NSView, FingerFollower, Themed, Footed {
     /// The next hours in colours, an appointment or the battery.
     let foot: Foot? = Foot(.element)
-    static var wide: CGFloat { Theme.isDots ? 290 : Theme.hasFoot ? 266 : 246 }
+    static var wide: CGFloat { Theme.isDots ? 272 : Theme.hasFoot ? 266 : 246 }
     static let narrow: CGFloat = 94
 
     var onTouch: (() -> Void)?
@@ -233,8 +233,8 @@ final class NowView: NSView, FingerFollower, Themed, Footed {
         time.frame = Theme.hasFoot ? NSRect(x: 2, y: 3, width: 76, height: 28) : NSRect(x: 6, y: 10, width: 68, height: 21)
         date.frame = NSRect(x: 6, y: 0, width: 68, height: 14)
         let x: CGFloat = isNarrow ? 46 : Theme.isDots ? 129 : 119, width = max(0, bounds.width - x - 6)
-        main.frame = NSRect(x: x, y: (isNarrow ? 7 : 13) + Look.raise, width: width, height: 17)
-        more.frame = NSRect(x: x, y: 1 + Look.raiseLower, width: width, height: 14)
+        main.frame = NSRect(x: x, y: (isNarrow ? 7 : 13 + Look.spread) + Look.raise, width: width, height: 17)
+        more.frame = NSRect(x: x, y: 1 - Look.spread + Look.raiseLower, width: width, height: 14)
     }
 
     // MARK: Touches
@@ -306,10 +306,10 @@ final class HoursView: NSView, Themed {
                 text.draw(at: at)
                 return text.size().width
             }
-            _ = text("\(Calendar.current.component(.hour, from: hour.start)) Uhr", 10, .medium, NSColor(white: 1, alpha: 0.8), NSPoint(x: x, y: 2 + Look.raise))
-            let wide = text(NowView.degrees(hour.degrees), 13, .semibold, .white, NSPoint(x: x, y: 13 + Look.raise))
+            _ = text("\(Calendar.current.component(.hour, from: hour.start)) Uhr", 10, .medium, NSColor(white: 1, alpha: 0.8), NSPoint(x: x, y: 2 - Look.spread + Look.raise))
+            let wide = text(NowView.degrees(hour.degrees), 13, .semibold, .white, NSPoint(x: x, y: 13 + Look.spread + Look.raise))
             if hour.sky.isWet, hour.rainChance >= 20, x + wide + 24 < place.maxX {
-                _ = text("\(hour.rainChance)%", 9, .semibold, NSColor(srgbRed: 0.62, green: 0.87, blue: 1, alpha: 1), NSPoint(x: x + wide + 2, y: 14.5 + Look.raise))
+                _ = text("\(hour.rainChance)%", 9, .semibold, NSColor(srgbRed: 0.62, green: 0.87, blue: 1, alpha: 1), NSPoint(x: x + wide + 2, y: 14.5 + Look.spread + Look.raise))
             }
         }
     }

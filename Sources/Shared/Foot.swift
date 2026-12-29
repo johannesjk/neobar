@@ -98,7 +98,7 @@ public final class Foot: CALayer {
             let count = Int(bounds.width / Dots.pitch), mask = CALayer()
             mask.anchorPoint = .zero
             mask.contentsScale = 2
-            mask.contents = Dots.columns(count) { count < 12 ? min(Dots.rows, $0 + 3) : 1 + $0 * Dots.rows / count }
+            mask.contents = Dots.waves(count) { _ in count < 12 ? 1 : 3 }
             mask.bounds = CGRect(x: 0, y: 0, width: CGFloat(count) * Dots.pitch, height: 30)
             self.mask = mask
             return

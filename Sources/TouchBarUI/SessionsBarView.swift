@@ -157,6 +157,8 @@ final class SessionsBarView: NSView, Themed {
         // Without an id there is no chat to open: plain information, not a button.
         let opens = slot.chip.session.canOpen
         slot.face.show(slot.chip)
+        // Chips are as wide as their words.
+        if Theme.isDots { needsLayout = true; superview?.needsLayout = true }
         slot.button.isEnabled = opens && !slot.gone
         slot.button.fillColor = opens ? .pill : .infoOnly
         slot.button.alphaValue = slot.gone ? 0.35 : isForProjects && slot.chip.session.activity == .sleeping ? 0.6 : 1
@@ -217,8 +219,9 @@ final class SessionsBarView: NSView, Themed {
         return slots.enumerated().map { i, slot in
             var own = (width * weight(slot)).rounded(.down)
             if !fills { own = min(Self.widest * 1.2, own) }
+            if Theme.isDots { own = min(own, slot.face.wish) }
             // The last one takes what rounding left.
-            if i == slots.count - 1, room - x - own > 0, room - x - own < CGFloat(2 * slots.count + 2) { own = room - x }
+            if !Theme.isDots, i == slots.count - 1, room - x - own > 0, room - x - own < CGFloat(2 * slots.count + 2) { own = room - x }
             defer { x += own + Self.gap }
             return (x, own)
         }
@@ -284,6 +287,10 @@ final class SessionChipFace: NSView {
         spokenText = [name, chat, named == nil ? "" : look.name].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
+    private var markWidth: CGFloat { (mark.contents as! CGImage?).map { CGFloat($0.width) / 2 } ?? 0 }
+    /// What it needs in the dots theme for all it has to say.
+    var wish: CGFloat { 11 + markWidth + max(project.intrinsicContentSize.width, title.stringValue.isEmpty ? 0 : title.intrinsicContentSize.width).rounded(.up) + 10 }
+
     override func layout() {
         super.layout()
         withoutAnimation {
@@ -293,17 +300,16 @@ final class SessionChipFace: NSView {
         foot.place(bounds.insetBy(dx: Theme.isLight ? 0 : 6, dy: 0))
         var x: CGFloat = 26
         if Theme.isDots {
-            // Every sign has the same room, so the words begin alike.
-            withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: Dots.height, height: bounds.height) }
-            x = 4 + Dots.height + 7
+            withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: markWidth, height: bounds.height) }
+            x = 4 + markWidth + 7
         }
         if Theme.hasFoot { x = Theme.isLight ? 8 : 4 }
         let width = max(0, bounds.width - x - 4)
         if title.stringValue.isEmpty {
             project.frame = NSRect(x: x, y: ((bounds.height - 15) / 2).rounded() + Look.raise, width: width, height: 17)
         } else {
-            project.frame = NSRect(x: x, y: 14, width: width, height: Theme.hasFoot ? 17 : 15)
-            title.frame = NSRect(x: x, y: 1 + Look.raiseLower, width: width, height: 14)
+            project.frame = NSRect(x: x, y: 14 + Look.spread, width: width, height: Theme.hasFoot ? 17 : 15)
+            title.frame = NSRect(x: x, y: 1 - Look.spread + Look.raiseLower, width: width, height: 14)
         }
     }
 }

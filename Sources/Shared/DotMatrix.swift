@@ -47,9 +47,9 @@ public enum Dots {
         return c.makeImage()
     }
 
-    /// The up and down of a song. Repeats after 40 columns.
+    /// The up and down of a song. Repeats after 40 columns; always odd.
     public static func song(_ column: Int) -> Int {
-        1 + Int(8 * abs(sin(Double(column) * .pi / 4) * cos(Double(column) * .pi / 20)))
+        1 + 2 * Int(4.4 * abs(sin(Double(column) * .pi / 4) * cos(Double(column) * .pi / 20)))
     }
 
     // MARK: Digits
@@ -86,6 +86,15 @@ public enum Dots {
         picture(CGSize(width: CGFloat(max(1, count)) * pitch, height: 30)) { c in
             c.setFillColor(.white)
             for i in 0..<count { for r in 0..<min(rows, max(0, height(i))) { lamp(c, (CGFloat(i) + 0.5) * pitch, foot + (CGFloat(r) + 0.5) * pitch) } }
+            c.fillPath()
+        }
+    }
+
+    /// Columns of lamps around the middle row, each an odd number high.
+    public static func waves(_ count: Int, _ height: (Int) -> Int) -> CGImage? {
+        picture(CGSize(width: CGFloat(max(1, count)) * pitch, height: 30)) { c in
+            c.setFillColor(.white)
+            for i in 0..<count { let half = height(i) / 2; if height(i) > 0 { for r in -half...half { lamp(c, (CGFloat(i) + 0.5) * pitch, 15 + CGFloat(r) * pitch) } } }
             c.fillPath()
         }
     }
@@ -156,8 +165,8 @@ public enum Dots {
         "speaker.off": ["....#....", "...##....", "..###....", "#####.#.#", "#####..#.", "#####.#.#", "..###....", "...##....", "....#...."],
         "speaker.low": ["....#....", "...##....", "..###....", "#####.#..", "#####.#..", "#####.#..", "..###....", "...##....", "....#...."],
         "speaker.high": ["....#....", "...##....", "..###...#", "#####.#.#", "#####.#.#", "#####.#.#", "..###...#", "...##....", "....#...."],
-        "camera": ["...#####...", "####...####", "#.........#", "#...###...#", "#..#...#..#", "#..#...#..#", "#...###...#", "#.........#", "###########"],
-        "camera.shut": ["...#####...", "####...####", "#.........#", "#.........#", "#..#####..#", "#..#####..#", "#.........#", "#.........#", "###########"],
+        "camera": ["...#####...", "###########", "####...####", "###.....###", "###..#..###", "###.....###", "####...####", "###########", "###########"],
+        "camera.shut": ["...#####...", "###########", "###########", "###########", "###.....###", "###########", "###########", "###########", "###########"],
         "chevron.left": ["....#", "...#.", "..#..", ".#...", "#....", ".#...", "..#..", "...#.", "....#"],
         "play": ["#....", "##...", "###..", "####.", "#####", "####.", "###..", "##...", "#...."],
         "pause": ["##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##"],

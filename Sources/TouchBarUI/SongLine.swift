@@ -200,10 +200,10 @@ final class SongLine: NSView, Themed {
     private func drawRelief() {
         let count = Int(bounds.width / Dots.pitch)
         withoutAnimation {
-            relief.contents = Dots.columns(count + Self.period, Dots.song)
+            relief.contents = Dots.waves(count + Self.period, Dots.song)
             relief.bounds = CGRect(x: 0, y: 0, width: CGFloat(count + Self.period) * Dots.pitch, height: 30)
             relief.position = CGPoint(x: min(0, relief.position.x), y: isWavy ? 0 : -30)
-            floor.contents = Dots.columns(count) { _ in 1 }
+            floor.contents = Dots.waves(count) { _ in 1 }
             floor.bounds = CGRect(x: 0, y: 0, width: CGFloat(count) * Dots.pitch, height: 30)
         }
     }
