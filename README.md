@@ -4,6 +4,8 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 
 > **Early version.** It runs on a 13-inch MacBook Pro (M2) with macOS 26.6. Other Macs are untested.
 
+![The bar with projects, the volume slider, music, weather, the next hours and a video in full screen; drawn with sample content](Design/leiste.png)
+
 ![The companion in all its moods, with sample numbers](Design/claude-figur.png)
 
 ## What it does

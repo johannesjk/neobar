@@ -1,5 +1,5 @@
 #!/bin/bash
-# Baut den Helfer für YouTube Music und meldet ihn bei Chrome an.
+# Baut den Helfer für YouTube und YouTube Music und meldet ihn bei Chrome an.
 # Legt genau zwei Dateien an: den Helfer und seine Anmeldung. Die Erweiterung selbst
 # muss einmal von Hand in Chrome geladen werden.
 #   ./install.sh [NeoBar-Ordner] [Chrome-Ordner]
@@ -32,7 +32,7 @@ mv -f "$helper.new" "$helper"
 cat > "$manifest" <<JSON
 {
   "name": "$name",
-  "description": "NeoBar: YouTube Music",
+  "description": "NeoBar: YouTube and YouTube Music",
   "path": "$helper",
   "type": "stdio",
   "allowed_origins": ["$origin"]
@@ -45,4 +45,4 @@ echo "Jetzt einmal in Chrome:"
 echo "  1. chrome://extensions öffnen und oben rechts den Entwicklermodus einschalten"
 echo "  2. \"Entpackte Erweiterung laden\" und diesen Ordner wählen:"
 echo "     $(cd "$here/../../Extension" && pwd)"
-echo "  3. YouTube Music neu laden (Cmd+R)"
+echo "  3. Offene YouTube-Seiten neu laden (Cmd+R)"

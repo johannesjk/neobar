@@ -4,6 +4,10 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 
 > **Frühe Version.** Sie läuft auf einem 13-Zoll-MacBook-Pro (M2) mit macOS 26.6. Andere Macs sind ungetestet.
 
+![Die Leiste mit Projekten, Lautstärke-Slider, Musik, Wetter, den nächsten Stunden und einem Video im Vollbild, gezeichnet mit Beispielinhalten](Design/leiste.png)
+
+![Das Männchen in allen Stimmungen, mit Beispielzahlen](Design/claude-figur.png)
+
 ## Was sie kann
 
 - **Männchen:** Ein kleiner Blumentopf ganz rechts zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet, und wie viel deiner Limits verbraucht ist. Antippen wechselt zwischen der NeoBar-Leiste und den Tasten der App davor, NeoBar merkt sich das je App. Die Leiste zieht sich dabei ins Männchen zurück und klappt wieder aus ihm heraus. Langes Drücken zeigt alle laufenden Chats.
