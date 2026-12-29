@@ -1,0 +1,127 @@
+import AppKit
+import Testing
+import Shared
+@testable import Agenda
+@testable import TouchBarUI
+
+/// Never touches the real display, speakers or trackpad: levels are pretend ones.
+@MainActor @Suite(.serialized) struct TouchBarUITests {
+    init() {
+        _ = NSApplication.shared
+        SystemLevel.pretend = .init(levels: [.brightness: 0.5, .volume: 0.4])
+    }
+
+    private func bar() -> (stage: BarStage, bar: HomeBarView) {
+        let bar = HomeBarView()
+        return (BarStage(bar), bar)
+    }
+
+    private func resize(_ view: NSView, _ width: CGFloat) {
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.frame = NSRect(x: 0, y: 0, width: width, height: 30)
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+    }
+
+    private func chip(_ id: String, _ activity: ClaudeActivity, _ change: Date) -> ClaudeSessionChip {
+        .init(session: .init(id: id, activity: activity, lastChange: change, project: id, title: nil, hostSessionID: nil), colorIndex: 0)
+    }
+
+    // MARK: Control Center and the like take all the room
+
+    @Test func barKeepsItsSizeWithoutRoom() {
+        let (stage, bar) = bar()
+        resize(stage, 900)
+        let places = bar.subviews.map(\.frame)
+        resize(stage, 0)
+        #expect(bar.frame.width == 900)
+        #expect(bar.subviews.map(\.frame) == places)
+        resize(stage, 900)
+        #expect(bar.subviews.map(\.frame) == places)
+    }
+
+    @Test func barMovesToTheCoverAndBack() {
+        let (stage, bar) = bar()
+        resize(stage, 900)
+        let cover = CoverStage()
+        resize(cover, 1004)
+        cover.take(bar)
+        cover.layoutSubtreeIfNeeded()
+        #expect(bar.superview === cover)
+        #expect(bar.frame == NSRect(x: 0, y: 0, width: 900, height: 30))
+        #expect(cover.claude.frame == NSRect(x: 933, y: 0, width: 71, height: 30))
+        cover.freeze()
+        stage.take()
+        #expect(bar.superview === stage)
+        #expect(bar.frame.width == 900)
+    }
+
+    // MARK: Brightness down to nothing
+
+    @Test func darknessTakesAPull() {
+        #expect(LevelSlider.light(0.3, beyond: -50, wasDark: false) == 0.3)
+        #expect(LevelSlider.light(0, beyond: 5, wasDark: false) == SystemLevel.leastLight)
+        #expect(LevelSlider.light(0, beyond: LevelSlider.pull, wasDark: false) == 0)
+        #expect(LevelSlider.light(0, beyond: 0, wasDark: true) == 0)
+        #expect(LevelSlider.light(0.01, beyond: -3, wasDark: true) == SystemLevel.leastLight)
+    }
+
+    @Test func slidingFarLeftAndBack() {
+        let slider = LevelSlider(.brightness)
+        slider.begin()
+        slider.drag(-135, span: 260)
+        #expect(SystemLevel.brightness.value.map { abs($0 - SystemLevel.leastLight) < 0.001 } == true)
+        slider.drag(-1000, span: 260)
+        #expect(SystemLevel.brightness.value == 0)
+        slider.drag(1000, span: 260)
+        #expect(SystemLevel.brightness.value == 1)
+    }
+
+    @Test func volumeStillGoesStraightToZero() {
+        let slider = LevelSlider(.volume)
+        slider.begin()
+        slider.drag(-110, span: 260)
+        #expect(SystemLevel.volume.value == 0)
+    }
+
+    // MARK: Odd values
+
+    @Test(arguments: [Double.infinity, .nan, 0, -5, 1e12]) func endlessSongsHaveNoLength(_ length: Double) {
+        let info = NowPlayingInfo(title: "", artist: "", isPlaying: true, bundleID: "x", duration: length, elapsed: length, timestamp: Date())
+        #expect(info.duration == nil)
+        #expect(info.elapsed.map { $0.isFinite && $0 >= 0 } ?? true)
+        #expect(info == info)
+        let (stage, bar) = bar()
+        resize(stage, 900)
+        bar.show(track: info, artwork: nil)
+        stage.layoutSubtreeIfNeeded()
+    }
+
+    @Test func clockHasTwoDigits() {
+        let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 4, minute: 5))!
+        #expect(NowView.clock(date) == "04:05")
+        #expect(NowView.countdown(date, now: date - 600, short: false) == "in 10 Min., 04:05")
+        #expect(NowView.countdown(date, now: date, short: false) == "jetzt")
+        #expect(NowView.countdown(date, now: date + 60, short: true) == "jetzt")
+    }
+
+    @Test func sameMomentKeepsOneOrder() {
+        let now = Date()
+        let chips = ["d", "a", "c", "b"].map { chip($0, .thinking, now) } + [chip("z", .waitingForUser, now - 60)]
+        for _ in 0..<20 { #expect(SessionLook.projects(chips.shuffled()).map(\.id) == ["z", "a", "b", "c", "d"]) }
+    }
+
+    // MARK: Appointments come, change and go
+
+    @Test func appointments() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ minutes: Double) -> Appointment { .init(title: "\(minutes)", start: now + minutes * 60, link: nil) }
+        #expect(AgendaMonitor.plan([], now: now).show == nil)
+        #expect(AgendaMonitor.plan([], now: now).lookAgain > now)
+        #expect(AgendaMonitor.plan([at(45)], now: now).show == nil)
+        #expect(AgendaMonitor.plan([at(45)], now: now).lookAgain == now + 15 * 60)
+        #expect(AgendaMonitor.plan([at(20), at(10)], now: now).show == at(10))
+        #expect(AgendaMonitor.plan([at(-2)], now: now).show == at(-2))
+        #expect(AgendaMonitor.plan([at(-6)], now: now).show == nil)
+    }
+}

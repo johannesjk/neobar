@@ -7,15 +7,30 @@ import Foundation
 @MainActor enum SystemLevel: CaseIterable {
     case brightness, volume
 
+    /// For tests: levels that exist only in memory. The real display and speakers are left alone.
+    struct Pretend { var levels: [SystemLevel: Double]; var isMuted = false }
+    static var pretend: Pretend?
+
+    /// The darkest that still can be read, and what a tap on the key gives a dark display.
+    static let leastLight = 0.02, wakeLight = 0.3
+
     /// nil when there is nothing to control, e.g. the volume of an HDMI display.
-    var value: Double? { self == .brightness ? Self.brightnessValue : Self.volumeValue }
+    var value: Double? {
+        if let pretend = Self.pretend { return pretend.levels[self] }
+        return self == .brightness ? Self.brightnessValue : Self.volumeValue
+    }
 
     func set(_ value: Double) {
         let value = Float(min(1, max(0, value)))
+        if Self.pretend != nil {
+            Self.pretend?.levels[self] = Double(value)
+            if self == .volume, value > 0 { Self.pretend?.isMuted = false }
+            return
+        }
         switch self {
         case .brightness:
-            // Never fully dark: the way back would be hard to see.
-            if let display = Self.display, let set = Self.setBrightness { _ = set(display, max(0.02, value)) }
+            // At 0 the display goes dark, as with Apple's own keys.
+            if let display = Self.display, let set = Self.setBrightness { _ = set(display, value) }
         case .volume:
             guard let device = Self.device else { return }
             if value > 0, Self.isMuted { Self.write(UInt32(0), kAudioDevicePropertyMute, device) }
@@ -24,11 +39,13 @@ import Foundation
     }
 
     static var isMuted: Bool {
+        if let pretend { return pretend.isMuted }
         guard let device else { return false }
         return read(UInt32(0), kAudioDevicePropertyMute, device) == 1
     }
 
     static func toggleMute() {
+        if pretend != nil { pretend?.isMuted.toggle(); return }
         guard let device else { return }
         write(UInt32(isMuted ? 0 : 1), kAudioDevicePropertyMute, device)
     }

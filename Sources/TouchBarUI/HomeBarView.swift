@@ -7,6 +7,8 @@ import Shared
 /// the rest moves together. While Claude is not in front, the time and the weather take the projects' place;
 /// only one that waits for the user stays. The music and the chats open wide, with a way back at the left end.
 final class HomeBarView: NSView {
+    /// Below this nothing fits; macOS has then taken the space away.
+    static let leastWidth: CGFloat = 500
     private static let gap: CGFloat = 8
     private static let keyWidth: CGFloat = 74
     private static let cardWidth: CGFloat = 264
@@ -57,6 +59,8 @@ final class HomeBarView: NSView {
     /// Closes the music or the overview when nobody touches the bar.
     private var rest: Timer?
     private var closing: Timer?
+    /// Levels a finger is moving right now; their slider stays open.
+    private var held: Set<SystemLevel> = []
     private var chips: [ClaudeSessionChip] = []
     private var chipIDs: Set<String> = []
     private var waitingIDs: Set<String> = []
@@ -77,7 +81,6 @@ final class HomeBarView: NSView {
         hours.isHidden = true
         wantsLayer = true
         [sessions, usage, overview, noChats].forEach { $0.wantsLayer = true }
-        fillWidth(self)
 
         let touched: () -> Void = { [weak self] in
             self?.onTouch?()
@@ -120,13 +123,13 @@ final class HomeBarView: NSView {
         }
         sessions.onMore = { [weak self] in self?.showOverview(true) }
         usage.onPress = { [weak self] in self?.showOverview(true) }
-        for slider in bars {
+        for (level, slider) in sliders {
             slider.isHidden = true
             slider.onTouch = touched
             slider.onTick = { [weak self] in self?.onTick?() }
             slider.onFace = { [weak self] in self?.closeSlider() }
             slider.onUse = { [weak self] down in
-                self?.closing?.invalidate()
+                self?.hold(level, down)
                 if !down, self?.openLevel != nil { self?.closeSlider(after: 4) }
             }
         }
@@ -145,8 +148,6 @@ final class HomeBarView: NSView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 30) }
 
     // MARK: Content
 
@@ -521,6 +522,7 @@ final class HomeBarView: NSView {
         layoutSubtreeIfNeeded()
         let old = subviews.map(\.frame)
         isAway = away
+        if away { dropTouches() }
         needsLayout = true
         layoutSubtreeIfNeeded()
         guard animated, window != nil else {
@@ -599,14 +601,20 @@ final class HomeBarView: NSView {
 
     private func connect(_ key: FaceKey, _ level: SystemLevel) {
         key.onTap = { [weak self] in
-            guard let self, self.open(level) else { return }
+            guard let self else { return }
+            // From a dark display one tap leads back to the light.
+            if level == .brightness, level.value == 0 {
+                level.set(SystemLevel.wakeLight)
+                self.drawLevels()
+            }
+            guard self.open(level) else { return }
             self.closeSlider(after: 6)
         }
         key.onSlide = { [weak self, weak key] phase in
             guard let self, let key else { return }
             switch phase {
             case .began:
-                self.closing?.invalidate()
+                self.hold(level, true)
                 // Where the finger landed; the key itself waits under the slider.
                 if self.open(level) { self.sliders[level]?.begin() }
             case .moved(let distance):
@@ -615,6 +623,7 @@ final class HomeBarView: NSView {
                 let room = self.bounds.width + 60 - key.frame.minX - key.startX
                 self.sliders[level]?.drag(distance, span: 260, room: room)
             case .ended:
+                self.hold(level, false)
                 self.closeSlider(after: 2)
             }
         }
@@ -701,8 +710,16 @@ final class HomeBarView: NSView {
         withoutAnimation { key(level).alphaValue = opacity(key(level)) }
     }
 
+    private func hold(_ level: SystemLevel, _ down: Bool) {
+        if down {
+            held.insert(level)
+            closing?.invalidate()
+        } else { held.remove(level) }
+    }
+
     private func closeSlider(after delay: TimeInterval) {
         closing?.invalidate()
+        guard held.isEmpty else { return } // a second finger is still at it
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.closeSlider() }
         }

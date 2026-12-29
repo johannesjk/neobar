@@ -13,8 +13,11 @@ public struct NowPlayingInfo: Equatable, Sendable {
     public init(title: String, artist: String, isPlaying: Bool, bundleID: String,
                 duration: Double?, elapsed: Double?, timestamp: Date) {
         self.title = title; self.artist = artist; self.isPlaying = isPlaying
-        self.bundleID = bundleID; self.duration = duration
-        self.elapsed = elapsed; self.timestamp = timestamp
+        self.bundleID = bundleID
+        // Live streams report an endless length, some players not a number at all.
+        self.duration = duration.flatMap { $0 > 0 && $0 < 1_000_000 ? $0 : nil }
+        self.elapsed = elapsed.flatMap { $0.isFinite ? min(max(0, $0), 1_000_000) : nil }
+        self.timestamp = timestamp
     }
 }
 

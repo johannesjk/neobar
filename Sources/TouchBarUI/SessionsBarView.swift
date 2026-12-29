@@ -29,7 +29,7 @@ final class SessionsBarView: NSView {
     private let moreButton = PillButton(color: .clear)
     private let more = NSTextField(labelWithString: "")
     private var slots: [Slot] = []
-    private var known: [ClaudeSessionChip] = []
+    private(set) var known: [ClaudeSessionChip] = []
     private var arrangedWidth: CGFloat = 0
     /// Chips the widths were chosen for.
     private var planned = 1
@@ -240,13 +240,14 @@ final class SessionChipFace: NSView {
         project.textColor = color
         let name = session.project.isEmpty ? "Claude" : session.project
         if project.stringValue != name { project.stringValue = name }
-        let chat = session.title ?? [chip.number.map { "Chat \($0)" }, look.name].compactMap(\.self).joined(separator: ", ")
+        let named = session.title.flatMap { $0.contains { !$0.isWhitespace } ? $0 : nil }
+        let chat = named ?? [chip.number.map { "Chat \($0)" }, look.name].compactMap(\.self).joined(separator: ", ")
         if title.stringValue != chat {
             title.stringValue = chat
             title.isHidden = chat.isEmpty
             needsLayout = true
         }
-        spokenText = [name, chat, session.title == nil ? "" : look.name].filter { !$0.isEmpty }.joined(separator: ", ")
+        spokenText = [name, chat, named == nil ? "" : look.name].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     override func layout() {

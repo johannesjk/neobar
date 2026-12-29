@@ -5,7 +5,7 @@ import Shared
 /// What matters while Claude is not in front: the time and the weather, an appointment that is about to start,
 /// or the battery once it runs low.
 /// Wakes once a minute for the clock, and only while it can be seen.
-final class NowView: NSView {
+final class NowView: NSView, FingerFollower {
     static let wide: CGFloat = 246
     static let narrow: CGFloat = 94
 
@@ -109,20 +109,20 @@ final class NowView: NSView {
 
     private func showContent() {
         let now = Date()
-        time.stringValue = now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Self.german))
+        time.stringValue = Self.clock(now)
         date.stringValue = now.formatted(.dateTime.weekday(.abbreviated).day().month(.defaultDigits).locale(Self.german))
         var colors = [CGColor(gray: 0.24, alpha: 1), CGColor(gray: 0.30, alpha: 1)]
         withoutAnimation { icon.isHidden = battery != nil || appointment != nil || forecast == nil; pile.isHidden = !icon.isHidden }
         if let appointment {
             colors = [CGColor(srgbRed: 0.42, green: 0.16, blue: 0.62, alpha: 1), CGColor(srgbRed: 0.80, green: 0.26, blue: 0.52, alpha: 1)]
             pile.contents = WeatherFace.picture(WeatherFace.calendar)
-            let title = appointment.title.isEmpty ? "Termin" : appointment.title
+            let title = appointment.title.allSatisfy(\.isWhitespace) ? "Termin" : appointment.title
             main.stringValue = isNarrow ? Self.countdown(appointment.start, now: now, short: true) : title
             more.stringValue = Self.countdown(appointment.start, now: now, short: false)
         } else if let battery {
             colors = [CGColor(srgbRed: 0.62, green: 0.13, blue: 0.16, alpha: 1), CGColor(srgbRed: 0.86, green: 0.30, blue: 0.22, alpha: 1)]
             pile.contents = whiteSymbol("battery.25percent", size: 17)
-            main.stringValue = "\(battery.percent) % Akku"
+            main.stringValue = isNarrow ? "\(battery.percent) %" : "\(battery.percent) % Akku"
             more.stringValue = battery.minutesLeft.map { "noch \($0 / 60):\(String(format: "%02d", $0 % 60)) Std." } ?? "bitte laden"
         } else if let forecast {
             colors = WeatherFace.colors(forecast.sky, day: forecast.isDay)
@@ -131,7 +131,7 @@ final class NowView: NSView {
             more.stringValue = Self.outlook(forecast, now: now)
         } else {
             pile.contents = whiteSymbol("cloud.sun.fill", size: 16)
-            main.stringValue = "Wetter"
+            main.stringValue = isNarrow ? "Ort?" : "Wetter"
             more.stringValue = "im Menü Ort wählen"
         }
         withoutAnimation { ground.colors = colors }
@@ -158,7 +158,13 @@ final class NowView: NSView {
         if minutes == 0 || short && minutes < 0 { return "jetzt" }
         if minutes < 0 { return "läuft seit \(-minutes) Min." }
         if short { return "\(minutes) Min" }
-        return "in \(minutes) Min., \(start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(german)))"
+        return "in \(minutes) Min., \(clock(start))"
+    }
+
+    /// Always two digits each: with a plain `.minute()` five past four came out as 04:5.
+    static func clock(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
     static func degrees(_ value: Double) -> String { "\(Int(value.rounded()))°" }
@@ -209,6 +215,7 @@ final class NowView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
     override func touchesBegan(with event: NSEvent) {
+        if event.hasLost(touchID, in: self) { touchID = nil }
         guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
         touchID = touch.identity
         onTouch?()
@@ -222,6 +229,7 @@ final class NowView: NSView {
     }
 
     override func touchesCancelled(with event: NSEvent) { touchID = nil }
+    func dropTouch() { touchID = nil }
 }
 
 /// The next hours over the whole bar. A still picture.

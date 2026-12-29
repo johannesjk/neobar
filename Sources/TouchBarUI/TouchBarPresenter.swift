@@ -43,6 +43,7 @@ public enum TouchFeedback: Sendable {
     private static let trayID = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.claude")
     /// Must not equal trayID, see TBBridge.present.
     private static let modalID = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.bar")
+    private static let coverID = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.whole")
     private static let slots = 3
 
     // State
@@ -67,6 +68,11 @@ public enum TouchFeedback: Sendable {
     private var stripWatcher: StripWatcher?
     private var strip: StripView?
     private var presented: Bar?
+    /// Up while macOS gives the usual place no room, see BarStage.
+    private var cover: NSTouchBar?
+    private var isCovered = false
+    private var stage: BarStage?
+    private let coverStage = CoverStage()
 
     // Built when first needed, then reused.
     private var bars: [Bar: NSTouchBar] = [:]
@@ -108,6 +114,17 @@ public enum TouchFeedback: Sendable {
                            name: NSWorkspace.screensDidSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(displayWakes),
                            name: NSWorkspace.screensDidWakeNotification, object: nil)
+        coverStage.claude.onTap = { [weak self] in
+            // The front app's keys have no room now either, so the figure only leads back.
+            _ = self?.homeView?.goBack()
+        }
+        coverStage.claude.onLongPress = view.claude.onLongPress
+        coverStage.claude.onTouch = view.claude.onTouch
+        NotificationCenter.default.addObserver(self, selector: #selector(windowResized),
+                                               name: NSWindow.didResizeNotification, object: nil)
+        let session = DistributedNotificationCenter.default()
+        session.addObserver(self, selector: #selector(lockChanged), name: .init("com.apple.screenIsLocked"), object: nil)
+        session.addObserver(self, selector: #selector(lockChanged), name: .init("com.apple.screenIsUnlocked"), object: nil)
         if let companion { view.claude.content = companion }
         refresh()
     }
@@ -116,11 +133,15 @@ public enum TouchFeedback: Sendable {
     /// The view is resized to the button, 56 to 71 x 30 points.
     public func setCompanionView(_ view: NSView) {
         companion = view
-        strip?.claude.content = view
+        (isCovered ? coverStage.claude : strip?.claude)?.content = view
     }
 
     public func uninstall() {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+        DistributedNotificationCenter.default().removeObserver(self)
+        uncover()
+        if let cover { _ = TBBridge.dismiss(cover) }
         displayAsleep = false
         endHold()
         words = []
@@ -137,6 +158,8 @@ public enum TouchFeedback: Sendable {
         bars = [:]
         suggestionButtons = []
         homeView = nil
+        stage = nil
+        cover = nil
     }
 
     // MARK: Suggestions
@@ -284,6 +307,62 @@ public enum TouchFeedback: Sendable {
         refresh()
     }
 
+    // MARK: While a system surface has the keyboard
+
+    @objc private func windowResized(_ note: Notification) {
+        guard let window = note.object as? NSWindow, window === stage?.window else { return }
+        checkRoom()
+    }
+
+    @objc private func lockChanged() { checkRoom() }
+
+    /// Control Center, Spotlight and the like leave our usual bar no room, and with it all keys would be
+    /// gone. A bar over the whole width does stay, so ours moves there for as long as that lasts.
+    private func checkRoom() {
+        let width = stage?.window?.frame.width ?? 0
+        let squeezed = presented == .home && width < 1 && !Self.isLocked && !Self.isAskingForPassword
+        if squeezed, !isCovered { coverUp() } else if !squeezed, isCovered { uncover() }
+    }
+
+    private func coverUp() {
+        guard let homeView, let companion = strip?.claude.content else { return }
+        let bar = cover ?? makeBar(coverStage, "whole")
+        cover = bar
+        homeView.closeSlider(animated: false)
+        coverStage.take(homeView)
+        strip?.claude.content = NSView()
+        coverStage.claude.content = companion
+        isCovered = true
+        if !TBBridge.presentWholeBar(bar, identifier: Self.coverID) { uncover() }
+    }
+
+    private func uncover() {
+        guard isCovered else { return }
+        isCovered = false
+        coverStage.freeze()
+        let companion = coverStage.claude.content
+        coverStage.claude.content = NSView()
+        strip?.claude.content = companion
+        stage?.take()
+        // Below it our usual bar gets one pass to be drawn.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, !self.isCovered, let cover = self.cover else { return }
+            _ = TBBridge.dismiss(cover)
+        }
+    }
+
+    /// Project names have no place on a locked screen.
+    private static var isLocked: Bool {
+        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
+
+    /// There the Touch Bar belongs to macOS, which may show Touch ID or its own keys.
+    private static var isAskingForPassword: Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let askers: Set<String> = ["SecurityAgent", "coreautha", "coreauthd", "LocalAuthenticationRemoteService"]
+        return windows.contains { askers.contains($0[kCGWindowOwnerName as String] as? String ?? "") }
+    }
+
     private func reclaimSlot() {
         if let trayItem { _ = TBBridge.reclaimSlot(forTrayItem: trayItem) }
     }
@@ -331,6 +410,7 @@ public enum TouchFeedback: Sendable {
             } else {
                 homeView?.closeSlider(animated: false)
             }
+            uncover()
             if let presented, let old = bars[presented] { _ = TBBridge.dismiss(old) }
             presented = nil
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }
@@ -341,6 +421,7 @@ public enum TouchFeedback: Sendable {
 
     private func takeDownHome() {
         guard wanted == nil, presented == .home, let bar = bars[.home] else { return }
+        uncover()
         _ = TBBridge.dismiss(bar)
         presented = nil
     }
@@ -364,11 +445,17 @@ public enum TouchFeedback: Sendable {
         case .suggestions: content = makeSuggestions()
         case .home: content = makeHome()
         }
-        let id = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.\(kind)")
         if let row = content as? NSStackView {
             let buttons = row.arrangedSubviews.flatMap { ($0 as? ButtonGroup)?.buttons ?? [$0 as? PillButton].compactMap { $0 } }
             for button in buttons { button.onTouch = { [weak self] in self?.onTouch?(.press) } }
         }
+        let bar = makeBar(content, "\(kind)")
+        bars[kind] = bar
+        return bar
+    }
+
+    private func makeBar(_ content: NSView, _ name: String) -> NSTouchBar {
+        let id = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.\(name)")
         let item = NSCustomTouchBarItem(identifier: id)
         item.view = content
         let bar = NSTouchBar()
@@ -380,7 +467,6 @@ public enum TouchFeedback: Sendable {
         bar.templateItems = [item, nothing]
         bar.defaultItemIdentifiers = [id]
         bar.escapeKeyReplacementItemIdentifier = nothing.identifier
-        bars[kind] = bar
         return bar
     }
 
@@ -415,6 +501,8 @@ public enum TouchFeedback: Sendable {
         view.now.show(appointment)
         view.onAppointment = { [weak self] in self?.onAppointment?($0) }
         homeView = view
-        return view
+        let stage = BarStage(view)
+        self.stage = stage
+        return stage
     }
 }

@@ -52,7 +52,7 @@ final class UsageMetersView: NSView {
     /// A clock time stays true without a redraw; "2 h left" would not.
     static func end(_ date: Date, now: Date) -> String {
         if date.timeIntervalSince(now) < 20 * 3600 {
-            return "bis " + date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(german))
+            return "bis " + NowView.clock(date)
         }
         return "bis " + date.formatted(.dateTime.weekday(.abbreviated).locale(german))
     }

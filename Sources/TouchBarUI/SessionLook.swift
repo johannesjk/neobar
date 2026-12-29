@@ -46,17 +46,18 @@ struct SessionLook {
             session.title = same == chats.count ? "\(chats.count) Chats \(look.plural)"
                 : "\(chats.count) Chats, \(same) \(same == 1 ? look.name : look.plural)"
             return ClaudeSessionChip(session: session, colorIndex: chats[0].colorIndex)
-        }.sorted { SessionLook($0.session.activity).rank != SessionLook($1.session.activity).rank
-            ? SessionLook($0.session.activity).rank < SessionLook($1.session.activity).rank
-            : $0.session.lastChange > $1.session.lastChange }
+        }.sorted(by: comesFirst)
     }
 
     /// Those that need the user first; within a state the newest first.
-    static func sorted(_ chips: [ClaudeSessionChip]) -> [ClaudeSessionChip] {
-        chips.sorted {
-            let a = SessionLook($0.session.activity).rank, b = SessionLook($1.session.activity).rank
-            return a != b ? a < b : $0.session.lastChange > $1.session.lastChange
-        }
+    static func sorted(_ chips: [ClaudeSessionChip]) -> [ClaudeSessionChip] { chips.sorted(by: comesFirst) }
+
+    private static func comesFirst(_ a: ClaudeSessionChip, _ b: ClaudeSessionChip) -> Bool {
+        let first = SessionLook(a.session.activity).rank, second = SessionLook(b.session.activity).rank
+        if first != second { return first < second }
+        // Without the id, chats that changed in the same moment would swap places at random.
+        if a.session.lastChange != b.session.lastChange { return a.session.lastChange > b.session.lastChange }
+        return a.session.id < b.session.id
     }
 }
 

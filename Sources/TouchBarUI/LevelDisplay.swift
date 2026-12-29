@@ -58,7 +58,7 @@ import AppKit
     }
 
     private static func send(_ picture: Picture) {
-        guard let manager else { return }
+        guard SystemLevel.pretend == nil, let manager else { return }
         last = picture
         lastTime = ProcessInfo.processInfo.systemUptime
         let show = unsafeBitCast(manager.method(for: selector), to: Show.self)

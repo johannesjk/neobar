@@ -80,7 +80,11 @@ Scripts/siri-button.sh hide
 1. If "Apples Tasten ausblenden" is ticked in the NeoBar menu, untick it.
 2. Choose "Beenden und Touch Bar zurückgeben" in the menu. All NeoBar items disappear at once.
 3. If you used them, run `Scripts/siri-button.sh show` and `Tools/claude-hooks/uninstall.sh`, and remove the YouTube Music extension as described above.
-4. Move `NeoBar.app` to the Trash.
+4. If "Beim Anmelden starten" was ticked, untick it before quitting, or remove NeoBar in System Settings > General > Login Items.
+5. Move `NeoBar.app` to the Trash.
+6. Delete NeoBar's settings: `defaults delete io.github.johannesjk.neobar`. Only after step 1, because Apple's saved key layout is kept there too.
+7. Remove its permissions in System Settings > Privacy & Security, under Calendars, Accessibility and Automation.
+8. If you made a "NeoBar" certificate, delete it in Keychain Access.
 
 NeoBar changes no system files.
 
@@ -89,7 +93,7 @@ NeoBar changes no system files.
 - What you type is never stored or logged. Suggestions come from Apple's dictionary service on your Mac.
 - Password fields and terminals are never read. You can switch suggestions off for any app.
 - From Claude's session files NeoBar takes only the status, not the conversation.
-- NeoBar itself makes no network requests. The YouTube Music extension may load the cover image from the address the page supplies.
+- NeoBar itself goes online only for the weather, and only if you have entered a place. The YouTube Music extension may load the cover image from the address the page supplies.
 
 ## Battery
 
@@ -103,6 +107,7 @@ Tools/measure/measure -b idle -d 60 NeoBar
 ## Limits
 
 - NeoBar relies on private Apple interfaces, because there is no public way to add permanent Touch Bar items. It looks them up at run time and stays off if one is missing, but a macOS update can break it.
+- Control Center, Spotlight and similar surfaces take the app region away from every Touch Bar app. NeoBar moves its bar over the full width for that time.
 - macOS offers one slot for such items, left of Apple's own buttons, 56 × 30 points in size.
 - Apple Podcasts offers no usable interface, so it is not supported.
 
@@ -117,5 +122,6 @@ Tools/measure/measure -b idle -d 60 NeoBar
 | `Sources/ClaudeStatus`, `ClaudeCompanion`, `ClaudeActions` | Claude's status, the figure, the buttons |
 | `Sources/Haptics` | trackpad feedback |
 | `Tools/measure` | power measurement |
+| `Tests`, `Scripts/test.sh` | automatic tests; they use pretend levels and leave display and sound alone |
 
 NeoBar is an independent project. It is not affiliated with or endorsed by Apple or Anthropic. No licence has been chosen yet.

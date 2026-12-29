@@ -8,7 +8,7 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 
 - **Männchen:** Ein kleiner Blumentopf ganz rechts zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet, und wie viel deiner Limits verbraucht ist. Antippen wechselt zwischen der NeoBar-Leiste und den Tasten der App davor, NeoBar merkt sich das je App. Die Leiste zieht sich dabei ins Männchen zurück und klappt wieder aus ihm heraus. Langes Drücken zeigt alle laufenden Chats.
 - **Projekt auf einen Blick:** Jedes Projekt hat seine eigene Farbe. Ändert sich etwas, färbt sich der Topf und zeigt kurz den Projektnamen und den Stand. Fragt Claude dich etwas, bleibt das stehen, bis du geantwortet hast.
-- **Helligkeit und Lautstärke:** Große bunte Tasten mit Gesichtern. Antippen öffnet den Slider, halten und ziehen stellt direkt ein, mit Vibration bei jeder Stufe. Oben am Bildschirm läuft Apples eigene Anzeige live mit. Der Slider öffnet sich an Ort und Stelle, alles andere rückt zusammen und danach wieder auseinander. Ein Tipp auf das Gesicht schließt ihn, ein Tipp daneben schaltet die Lautstärke stumm.
+- **Helligkeit und Lautstärke:** Große bunte Tasten mit Gesichtern. Antippen öffnet den Slider, halten und ziehen stellt direkt ein, mit Vibration bei jeder Stufe. Oben am Bildschirm läuft Apples eigene Anzeige live mit. Der Slider öffnet sich an Ort und Stelle, alles andere rückt zusammen und danach wieder auseinander. Ein Tipp auf das Gesicht schließt ihn, ein Tipp daneben schaltet die Lautstärke stumm. Ziehst du die Helligkeit deutlich über das linke Ende hinaus, geht das Display ganz aus. Ein Tipp auf die Sonne oder ein Zug nach rechts macht es wieder hell.
 - **Musikkarte:** Der Hintergrund ist das weichgezeichnete Albumcover. Ein Tipp zieht die Karte auf: mit Zurück, Weiter und einer Fortschrittslinie, die wie bei Android als Welle läuft und bei Pause glatt wird. Mit dem Finger lässt sich jede Stelle im Song ansteuern, mit Vibration. Der Pfeil ganz links, ein Tipp aufs Cover oder 12 Sekunden Ruhe schließen sie wieder.
 - **Kamera:** Öffnet die Screenshot-Leiste von macOS.
 - **Projekte:** Links steht eine Taste je Claude-Projekt, in dem auf diesem Mac eine Claude-Code-Sitzung läuft. Arbeitende stehen vorne, wartende sind größer. Hat ein Projekt mehrere Chats, zeigt ein Tipp diese, sonst soll er den Chat direkt öffnen (noch ungetestet). Arbeitet nichts, stehen dort deine Limits. Chats ohne Projekt tragen den Namen ihres Ordners. Sitzungen in der Cloud oder auf anderen Rechnern erscheinen nicht.
@@ -21,7 +21,7 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 - **Wortvorschläge:** Drei Wörter beim Tippen, auf deinem Mac berechnet. Noch ein Test und deshalb ausgeschaltet. Einschalten im Menü unter „Wortvorschläge (Test)“.
 - **Musik:** Spotify und Apple Music. Gebaut, mit echter Wiedergabe noch ungetestet. YouTube Music läuft über eine kleine Chrome-Erweiterung.
 
-Die NeoBar-Leiste verdeckt die Touch-Bar-Tasten anderer Apps. Ein Tipp aufs Männchen holt sie nach vorn.
+Die NeoBar-Leiste verdeckt die Touch-Bar-Tasten anderer Apps. Ein Tipp aufs Männchen holt sie nach vorn. Öffnest du Kontrollzentrum oder Spotlight, nimmt macOS der Leiste den Platz weg. NeoBar zeigt sie solange über die ganze Breite, damit alles bedienbar bleibt.
 
 ## Installieren
 
@@ -55,14 +55,18 @@ Die Erweiterung läuft nur auf `music.youtube.com`. Entfernen: `Tools/ytmusic-ho
 
 1. Falls im NeoBar-Menü „Apples Tasten ausblenden“ angehakt ist, den Haken entfernen.
 2. Im Menü „Beenden und Touch Bar zurückgeben“ wählen. Alle NeoBar-Tasten verschwinden sofort.
-3. Falls benutzt: `Scripts/siri-button.sh show` und `Tools/claude-hooks/uninstall.sh` ausführen, dazu die YouTube-Music-Erweiterung wie oben entfernen.
-4. `NeoBar.app` in den Papierkorb legen.
+3. Falls angehakt, vorher im Menü „Beim Anmelden starten“ ausschalten. Später geht das in den Systemeinstellungen unter „Allgemein“ > „Anmeldeobjekte“.
+4. Falls benutzt: `Scripts/siri-button.sh show` und `Tools/claude-hooks/uninstall.sh` ausführen, dazu die YouTube-Music-Erweiterung wie oben entfernen.
+5. `NeoBar.app` in den Papierkorb legen.
+6. Einstellungen von NeoBar löschen: `defaults delete io.github.johannesjk.neobar`. Erst nach Schritt 1, denn dort liegt auch Apples gemerkte Tastenanordnung.
+7. Freigaben entfernen: Systemeinstellungen > „Datenschutz & Sicherheit“, dort NeoBar unter Kalender, Bedienungshilfen und Automation.
+8. Falls du ein Zertifikat „NeoBar“ angelegt hast: in der Schlüsselbundverwaltung löschen.
 
 NeoBar ändert keine Systemdateien.
 
 ## Datenschutz, Strom und Grenzen
 
-- Was du tippst, wird nie gespeichert. Passwortfelder und Terminals werden nicht gelesen. NeoBar selbst stellt keine Netzwerkanfragen. Die YouTube-Music-Erweiterung lädt bei Bedarf das Cover von der Adresse, die die Seite nennt.
+- Was du tippst, wird nie gespeichert. Passwortfelder und Terminals werden nicht gelesen. NeoBar selbst geht nur für das Wetter ins Netz und nur, wenn du einen Ort eingetragen hast. Die YouTube-Music-Erweiterung lädt bei Bedarf das Cover von der Adresse, die die Seite nennt.
 - Im Leerlauf etwa 0,01 % CPU und 16 MB Speicher, gemessen über 30 Sekunden auf einem M2. Beim Tippen ist die fertige App noch nicht gemessen.
 - NeoBar nutzt inoffizielle Apple-Schnittstellen. Ein macOS-Update kann sie unbrauchbar machen.
 

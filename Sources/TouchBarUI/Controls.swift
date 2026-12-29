@@ -56,6 +56,29 @@ final class SymbolLayer: CALayer {
 
 /// Reports the moment a finger lands, once per touch. It never recognises anything, so it
 /// does not compete with the button's own tracking or with other recognizers.
+extension NSEvent {
+    /// True when a finger is noted that is no longer there: macOS does not report the end of a touch
+    /// whose bar was taken away. Without this check the key would wait for it forever.
+    func hasLost(_ id: (any NSObjectProtocol)?, in view: NSView) -> Bool {
+        guard let id else { return false }
+        return !touches(matching: .touching, in: view).contains { $0.identity.isEqual(id) }
+    }
+}
+
+/// A view that follows a finger by itself.
+protocol FingerFollower: NSView {
+    /// Forgets the finger without doing anything, as if it had been cancelled.
+    func dropTouch()
+}
+
+extension NSView {
+    /// For a bar that leaves the display: macOS may never report how its touches ended.
+    func dropTouches() {
+        (self as? FingerFollower)?.dropTouch()
+        subviews.forEach { $0.dropTouches() }
+    }
+}
+
 final class TouchSensor: NSGestureRecognizer {
     private let onLand: () -> Void
     private var touching = false
@@ -93,7 +116,7 @@ final class TouchSensor: NSGestureRecognizer {
 
 /// Flat rounded button. Its size never depends on its content, so a new title
 /// redraws only this button and moves nothing.
-final class PillButton: NSButton {
+final class PillButton: NSButton, FingerFollower {
     var fillColor: NSColor { didSet { if fillColor != oldValue { updateColor() } } }
     private let symbol = SymbolLayer(nil)
     private let label = NSTextField(labelWithString: "")
@@ -135,6 +158,7 @@ final class PillButton: NSButton {
     private var touchID: (any NSObjectProtocol)?
 
     override func touchesBegan(with event: NSEvent) {
+        if event.hasLost(touchID, in: self) { letGoTouch() }
         guard isEnabled, touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
         touchID = touch.identity
         isHighlighted = true
@@ -154,7 +178,16 @@ final class PillButton: NSButton {
         if isEnabled, isInside(touch) { onPress?() }
     }
 
-    override func touchesCancelled(with event: NSEvent) {
+    override func touchesCancelled(with event: NSEvent) { letGoTouch() }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if touchID != nil { letGoTouch() }
+    }
+
+    func dropTouch() { letGoTouch() }
+
+    private func letGoTouch() {
         touchID = nil
         isHighlighted = false
     }

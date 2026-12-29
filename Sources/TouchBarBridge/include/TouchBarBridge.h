@@ -25,6 +25,8 @@ NS_SWIFT_UI_ACTOR
 /// `identifier` must differ from the tray item's: macOS otherwise hands the tray slot
 /// to the next item and does not give it back after dismissal.
 + (BOOL)presentBar:(NSTouchBar *)bar identifier:(NSTouchBarItemIdentifier)identifier;
+/// Presents over the whole Touch Bar, the Control Strip included.
++ (BOOL)presentWholeBar:(NSTouchBar *)bar identifier:(NSTouchBarItemIdentifier)identifier;
 + (BOOL)dismissBar:(NSTouchBar *)bar;
 
 @end

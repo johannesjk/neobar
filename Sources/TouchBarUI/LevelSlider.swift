@@ -3,7 +3,7 @@ import QuartzCore
 
 /// A coloured slider whose knob is a little face: a sun that wakes up as the display gets brighter,
 /// a speaker that sings, with more waves the louder it gets. A tap on the face closes it. Moves only with the finger; at rest nothing runs.
-final class LevelSlider: NSView {
+final class LevelSlider: NSView, FingerFollower {
     private static let knob: CGFloat = 30
     static let keyRadius: CGFloat = 10
 
@@ -93,7 +93,8 @@ final class LevelSlider: NSView {
     /// finger can go to the right.
     func drag(_ distance: CGFloat, span: CGFloat, room: CGFloat = .infinity) {
         guard alphaValue == 1 else { return }
-        let next = Self.value(from: startValue, distance: distance, span: span, room: room)
+        var next = Self.value(from: startValue, distance: distance, span: span, room: room)
+        if level == .brightness { next = Self.light(next, beyond: -distance - startValue * span, wasDark: value == 0) }
         guard abs(next - value) > 0.002 || (next != value && (next == 0 || next == 1)) else { return }
         level.set(next)
         muted = muted && next == 0
@@ -120,6 +121,14 @@ final class LevelSlider: NSView {
         return min(1, even + missing * t * t)
     }
 
+    /// The display only goes dark when the finger pulls on well past the end, never by a slip.
+    static func light(_ value: Double, beyond: CGFloat, wasDark: Bool) -> Double {
+        if beyond >= (wasDark ? Self.pull / 2 : Self.pull) { return 0 }
+        // Started in the dark, it takes a move to the right to get out.
+        return wasDark && beyond >= 0 ? 0 : max(SystemLevel.leastLight, value)
+    }
+    static let pull: CGFloat = 30
+
     private func tapped() {
         guard level == .volume, alphaValue == 1 else { return }
         SystemLevel.toggleMute()
@@ -131,7 +140,21 @@ final class LevelSlider: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { isOpen ? super.hitTest(point) : nil }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        cancelTouch()
+    }
+
+    func dropTouch() { cancelTouch() }
+
+    private func cancelTouch() {
+        guard touchID != nil else { return }
+        touchID = nil
+        onUse?(false)
+    }
+
     override func touchesBegan(with event: NSEvent) {
+        if event.hasLost(touchID, in: self) { cancelTouch() }
         guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
         touchID = touch.identity
         startX = touch.location(in: self).x
@@ -166,8 +189,7 @@ final class LevelSlider: NSView {
     }
 
     override func touchesCancelled(with event: NSEvent) {
-        touchID = nil
-        onUse?(false)
+        cancelTouch()
     }
 
     // MARK: Looks

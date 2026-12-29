@@ -14,7 +14,7 @@ static SEL DismissSel(void) { return NSSelectorFromString(@"dismissSystemModalTo
 static SEL PresentSel(void) { return NSSelectorFromString(@"presentSystemModalTouchBar:placement:systemTrayItemIdentifier:"); }
 
 /// 0 = app region only, Control Strip stays. 1 = also covers the Control Strip.
-static const long long kPlacementKeepsControlStrip = 0;
+static const long long kPlacementKeepsControlStrip = 0, kPlacementWhole = 1;
 
 static BOOL Guarded(NS_NOESCAPE dispatch_block_t block) {
     @try {
@@ -78,11 +78,19 @@ static void LoadSymbols(void) {
 }
 
 + (BOOL)presentBar:(NSTouchBar *)bar identifier:(NSTouchBarItemIdentifier)identifier {
+    return [self presentBar:bar identifier:identifier placement:kPlacementKeepsControlStrip];
+}
+
++ (BOOL)presentWholeBar:(NSTouchBar *)bar identifier:(NSTouchBarItemIdentifier)identifier {
+    return [self presentBar:bar identifier:identifier placement:kPlacementWhole];
+}
+
++ (BOOL)presentBar:(NSTouchBar *)bar identifier:(NSTouchBarItemIdentifier)identifier placement:(long long)placement {
     if (!self.isSupported) return NO;
     return Guarded(^{
         if (gCloseBox) gCloseBox(NO); // optional: the bars bring their own way out
         ((void (*)(id, SEL, id, long long, id))objc_msgSend)(
-            NSTouchBar.class, PresentSel(), bar, kPlacementKeepsControlStrip, identifier);
+            NSTouchBar.class, PresentSel(), bar, placement, identifier);
     });
 }
 

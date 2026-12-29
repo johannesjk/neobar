@@ -3,7 +3,7 @@ import QuartzCore
 
 /// A large coloured key with a little character on it. Tells a tap from a slide: a finger that rests
 /// for a moment or moves sideways slides, and may then leave the key.
-final class FaceKey: NSView {
+final class FaceKey: NSView, FingerFollower {
     enum Slide { case began, moved(CGFloat), ended }
 
     var onTouch: (() -> Void)?
@@ -75,7 +75,13 @@ final class FaceKey: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { takesTouches ? super.hitTest(point) : nil }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        finish(tap: false)
+    }
+
     override func touchesBegan(with event: NSEvent) {
+        if event.hasLost(touchID, in: self) { finish(tap: false) }
         guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
         touchID = touch.identity
         startX = touch.location(in: self).x
@@ -103,6 +109,8 @@ final class FaceKey: NSView {
     }
 
     override func touchesCancelled(with event: NSEvent) { finish(tap: false) }
+
+    func dropTouch() { finish(tap: false) }
 
     private func beginSlide() {
         guard touchID != nil, !sliding else { return }

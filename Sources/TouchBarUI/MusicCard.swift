@@ -7,7 +7,7 @@ import Shared
 /// The bars dance for a few seconds when music starts and then rest, so music costs nothing by itself.
 /// Paused they are five dots. Play and pause answer the finger at once, before the player does.
 /// The line's wave travels only while the card is open.
-final class MusicCard: NSView {
+final class MusicCard: NSView, FingerFollower {
     var onOpen: (() -> Void)?
     /// A tap on the cover of the open card.
     var onClose: (() -> Void)?
@@ -124,7 +124,13 @@ final class MusicCard: NSView {
         }
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        letGo()
+    }
+
     override func touchesBegan(with event: NSEvent) {
+        if event.hasLost(touchID, in: self) { letGo() }
         guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
         touchID = touch.identity
         pressed = spot(at: touch.location(in: self))
@@ -147,6 +153,8 @@ final class MusicCard: NSView {
     }
 
     override func touchesCancelled(with event: NSEvent) { letGo() }
+
+    func dropTouch() { letGo() }
 
     private func letGo() {
         if case .button(let button) = pressed { button.isHighlighted = false }
@@ -318,6 +326,8 @@ final class MusicCard: NSView {
         let opens = open && !isOpen, wasOpen = isOpen, marks = line.marks
         let old = frame, oldFrames = views.map(\.frame), oldBars = bars.map(\.position.x)
         isOpen = open
+        // The line under the finger is about to go.
+        if !open, held != nil { letGo() }
         withoutAnimation {
             frame = new
             needsLayout = true
