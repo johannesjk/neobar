@@ -2,19 +2,31 @@ import AppKit
 import QuartzCore
 import Shared
 
-/// Music in the home bar: cover, song and artist, bars that dance, play and pause.
+/// Music in the home bar: cover, song and artist, bars that dance, play and pause. Tapped, the same card
+/// stretches over the chats and shows the rest: back, next and how far the song is.
 /// The bars dance for a few seconds when a song starts and then rest, so music costs nothing by itself.
 final class MusicCard: NSView {
     var onOpen: (() -> Void)?
-    var onTouch: (() -> Void)? { didSet { playPause.onTouch = onTouch } }
+    var onTouch: (() -> Void)? { didSet { buttons.forEach { $0.onTouch = onTouch } } }
     let playPause = PillButton(color: .clear)
+    let previous = PillButton(symbol: "backward.fill", label: "Zurück", color: .clear)
+    let next = PillButton(symbol: "forward.fill", label: "Weiter", color: .clear)
+    let close = PillButton(symbol: "xmark", label: "Schließen", color: .clear)
+    private(set) var isOpen = false
+    /// True only while the card is on the bar and the display is awake.
+    var isLive = false { didSet { if isLive != oldValue { updateProgress(); scheduleTimer() } } }
 
     private let artwork = ArtworkView(cornerRadius: 7)
     private let title = MusicCard.label(13, .semibold, 1)
     private let artist = MusicCard.label(11, .regular, 0.78)
     private let words = NSView()
     private let bars = (0..<5).map { _ in CALayer() }
+    /// The part of the song that has been played, a light wash over the whole height.
+    private let played = CALayer()
     private var info: NowPlayingInfo?
+    private var timer: Timer?
+    private var extras: [PillButton] { [previous, next, close] }
+    private var buttons: [PillButton] { extras + [playPause] }
 
     private static let buttonWidth: CGFloat = 46
     private static let barWidth: CGFloat = 3
@@ -31,7 +43,13 @@ final class MusicCard: NSView {
         words.layer?.masksToBounds = true
         words.addSubview(title)
         words.addSubview(artist)
-        [artwork, words, playPause].forEach(addSubview)
+        played.backgroundColor = NSColor(white: 1, alpha: 0.13).cgColor
+        played.opacity = 0
+        layer?.addSublayer(played)
+        // Folded, the other buttons wait invisibly below play and pause.
+        extras.forEach { $0.alphaValue = 0 }
+        ([artwork, words] + buttons).forEach(addSubview)
+        artwork.wantsLayer = true
         for bar in bars {
             bar.backgroundColor = NSColor(white: 1, alpha: 0.92).cgColor
             bar.cornerRadius = Self.barWidth / 2
@@ -41,7 +59,7 @@ final class MusicCard: NSView {
         click.allowedTouchTypes = .direct
         addGestureRecognizer(click)
         addGestureRecognizer(TouchSensor { [weak self] in
-            guard let self, !self.playPause.isHighlighted else { return }
+            guard let self, !self.buttons.contains(where: \.isHighlighted) else { return }
             self.onTouch?()
         })
         setAccessibilityElement(true)
@@ -59,12 +77,13 @@ final class MusicCard: NSView {
     }
 
     @objc private func tapped(_ click: NSClickGestureRecognizer) {
-        if click.location(in: self).x < playPause.frame.minX { onOpen?() }
+        if !isOpen, click.location(in: self).x < playPause.frame.minX { onOpen?() }
     }
 
     func show(_ new: NowPlayingInfo) {
         let old = info
         info = new
+        defer { updateProgress(); scheduleTimer() }
         let newSong = new.title != old?.title || new.artist != old?.artist
         if newSong {
             title.stringValue = new.title
@@ -89,23 +108,115 @@ final class MusicCard: NSView {
     override func layout() {
         super.layout()
         artwork.frame = NSRect(x: 0, y: 0, width: 30, height: 30)
-        playPause.frame = NSRect(x: bounds.width - Self.buttonWidth, y: 0, width: Self.buttonWidth, height: 30)
-        let end = playPause.frame.minX - 30
+        let button = Self.buttonWidth
+        func slot(_ fromRight: Int) -> NSRect {
+            NSRect(x: bounds.width - CGFloat(fromRight) * button, y: 0, width: button, height: 30)
+        }
+        playPause.frame = slot(isOpen ? 3 : 1)
+        previous.frame = slot(isOpen ? 4 : 1)
+        next.frame = slot(isOpen ? 2 : 1)
+        close.frame = slot(1)
+        let end = barsX - 6
         words.frame = NSRect(x: 38, y: 0, width: max(0, end - 38), height: 30)
         let single = artist.stringValue.isEmpty
         title.frame = NSRect(x: 0, y: single ? 7 : 13, width: words.bounds.width, height: 16)
         artist.frame = NSRect(x: 0, y: 1, width: words.bounds.width, height: 14)
         placeBars()
+        updateProgress()
     }
 
+    private var barsX: CGFloat { (isOpen ? previous : playPause).frame.minX - 24 }
+
     private func placeBars() {
-        let start = playPause.frame.minX - 26
+        let start = barsX
         withoutAnimation {
             for (i, bar) in bars.enumerated() {
                 bar.bounds = CGRect(x: 0, y: 0, width: Self.barWidth, height: info?.isPlaying == true ? Self.rest[i] : 4)
                 bar.position = CGPoint(x: start + CGFloat(i) * 5, y: 15)
             }
         }
+    }
+
+    // MARK: Stretching
+
+    /// Takes the new frame as one piece: the cover leads, the words trail a little, and the
+    /// buttons unfold from play and pause.
+    func stretch(to new: NSRect, open: Bool, animated: Bool) {
+        let views: [NSView] = [words] + buttons
+        let old = frame, oldFrames = views.map(\.frame), oldBars = bars.map(\.position.x)
+        isOpen = open
+        withoutAnimation {
+            frame = new
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        scheduleTimer()
+        guard animated, window != nil else {
+            withoutAnimation {
+                extras.forEach { $0.alphaValue = open ? 1 : 0 }
+                played.opacity = open ? 1 : 0
+            }
+            return
+        }
+        for (i, view) in [next, previous, close].enumerated() {
+            Motion.fade(view, to: open ? 1 : 0, open ? 0.2 : 0.12, delay: open ? 0.1 + 0.05 * Double(i) : 0)
+        }
+        Motion.glide(played, "opacity", to: open ? 1 : 0, .ease(open ? 0.35 : 0.15), delay: open ? 0.2 : 0)
+        guard !Motion.isReduced else { return }
+        let edge: Motion.Pace = open ? .spring(stiffness: 210, damping: 25) : .spring(stiffness: 150, damping: 20.5)
+        Motion.slide(self, from: old, edge)
+        for (view, frame) in zip(views, oldFrames) { Motion.slide(view, from: frame, edge) }
+        for (bar, x) in zip(bars, oldBars) { Motion.follow(bar, "position.x", by: x - bar.position.x, edge) }
+        guard open else { return }
+        // Inertia, only where there is room behind them.
+        let way = old.minX - new.minX
+        for (view, stiffness) in [(artwork as NSView, CGFloat(185)), (words, 160)] {
+            guard let layer = view.layer else { continue }
+            Motion.follow(layer, "position.x", by: way, .spring(stiffness: stiffness, damping: 1.76 * stiffness.squareRoot()))
+            Motion.follow(layer, "position.x", by: -way, edge)
+        }
+        for (i, view) in [next, previous, close].enumerated() {
+            view.layer.map { Motion.grow($0, from: 0.6, .spring(stiffness: 260, damping: 18), delay: 0.1 + 0.05 * Double(i)) }
+        }
+        if info?.isPlaying == true { dance() }
+    }
+
+    // MARK: Progress
+
+    /// Wakes up only while the card is open and a song runs, at most once per second.
+    private func scheduleTimer() {
+        timer?.invalidate()
+        timer = nil
+        guard isLive, isOpen, let info, info.isPlaying, let duration = info.duration, duration > 0,
+              info.elapsed != nil, elapsed(of: info) < duration else { return }
+        let interval = max(1, duration / Double(max(bounds.width, 100) * 2))
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        timer.tolerance = interval * 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func tick() {
+        updateProgress()
+        // Song over and no news from the player: stop waking up.
+        if let info, let duration = info.duration, elapsed(of: info) >= duration { scheduleTimer() }
+    }
+
+    private func elapsed(of info: NowPlayingInfo) -> Double {
+        let base = info.elapsed ?? 0
+        return max(0, info.isPlaying ? base + Date().timeIntervalSince(info.timestamp) : base)
+    }
+
+    private func updateProgress() {
+        guard isOpen else { return }
+        var width: CGFloat = 0
+        if let info, let duration = info.duration, duration > 0, info.elapsed != nil {
+            width = (bounds.width * min(1, elapsed(of: info) / duration) * 2).rounded() / 2
+        }
+        let frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+        if played.frame != frame { withoutAnimation { played.frame = frame } }
     }
 
     // MARK: Animations, each ends by itself

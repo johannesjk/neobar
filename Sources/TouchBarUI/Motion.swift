@@ -25,6 +25,14 @@ import QuartzCore
         view.layer.map { follow($0, "opacity", by: old - new, .ease(duration), delay: delay) }
     }
 
+    /// The view already has its new frame; its picture comes from `old`.
+    static func slide(_ view: NSView, from old: NSRect, _ pace: Pace) {
+        guard let layer = view.layer else { return }
+        let new = view.frame, anchor = layer.anchorPoint.x
+        follow(layer, "position.x", by: old.minX - new.minX + anchor * (old.width - new.width), pace)
+        follow(layer, "bounds.size.width", by: old.width - new.width, pace)
+    }
+
     /// Starts `offset` away from where the layer already is.
     static func follow(_ layer: CALayer, _ path: String, by offset: CGFloat, _ pace: Pace, delay: TimeInterval = 0) {
         guard offset != 0 else { return }

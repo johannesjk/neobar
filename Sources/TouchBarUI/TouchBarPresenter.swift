@@ -33,7 +33,7 @@ public enum TouchFeedback: Sendable {
     public static var isSupported: Bool { TBBridge.isSupported }
     public var isSupported: Bool { Self.isSupported }
 
-    enum Bar { case suggestions, music, home }
+    enum Bar { case suggestions, home }
 
     private static let trayID = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.claude")
     /// Must not equal trayID, see TBBridge.present.
@@ -44,7 +44,6 @@ public enum TouchFeedback: Sendable {
     private var words: [String] = []
     /// Runs while the suggestions bar stays up without words.
     private var hold: Timer?
-    private var musicOpen = false
     private var claudeActions: [ClaudeAction] = []
     private var chips: [ClaudeSessionChip] = []
     private var usage: ClaudeUsage?
@@ -65,7 +64,6 @@ public enum TouchFeedback: Sendable {
     // Built when first needed, then reused.
     private var bars: [Bar: NSTouchBar] = [:]
     private var suggestionButtons: [PillButton] = []
-    private var musicView: MusicView?
     private var homeView: HomeBarView?
 
     public init() {}
@@ -119,7 +117,6 @@ public enum TouchFeedback: Sendable {
         displayAsleep = false
         endHold()
         words = []
-        musicOpen = false
         homeView?.closePanel(animated: false)
         slotKeeper?.stop()
         slotKeeper = nil
@@ -132,7 +129,6 @@ public enum TouchFeedback: Sendable {
         strip = nil
         bars = [:]
         suggestionButtons = []
-        musicView = nil
         homeView = nil
     }
 
@@ -183,7 +179,6 @@ public enum TouchFeedback: Sendable {
         } else {
             artwork = nil
             iconBundleID = nil
-            musicOpen = false
         }
         refresh()
     }
@@ -206,20 +201,7 @@ public enum TouchFeedback: Sendable {
     }
 
     private func applyArtwork() {
-        guard let artwork else { return }
-        musicView?.show(artwork)
-        refresh()
-    }
-
-    private func openMusic() {
-        guard track != nil else { return }
-        musicOpen = true
-        refresh()
-    }
-
-    private func closeMusic() {
-        musicOpen = false
-        refresh()
+        if artwork != nil { refresh() }
     }
 
     // MARK: Claude app
@@ -248,8 +230,8 @@ public enum TouchFeedback: Sendable {
     }
 
     func figureTapped() {
-        // While typing or in the large music display the first tap leads back to the usual bar.
-        if musicOpen, track != nil { closeMusic() } else { onToggleHome?() }
+        // In the large music display the first tap leads back to the usual bar.
+        if let homeView, homeView.isMusicOpen, choice == .home { homeView.showMusic(false) } else { onToggleHome?() }
     }
 
     @objc private func displaySleeps() { displayAsleep = true; refresh() }
@@ -267,11 +249,10 @@ public enum TouchFeedback: Sendable {
 
     private var wanted: Bar? { trayItem == nil ? nil : choice }
 
-    /// Suggestions first, then the large music display, then our usual bar.
+    /// Suggestions first, then our usual bar.
     /// nil: the front app has the space.
     var choice: Bar? {
         if !words.isEmpty || hold != nil { return .suggestions }
-        if musicOpen, track != nil { return .music }
         return homeHidden ? nil : .home
     }
 
@@ -284,8 +265,6 @@ public enum TouchFeedback: Sendable {
             for (i, button) in suggestionButtons.enumerated() {
                 button.setWord(i < words.count ? words[i] : nil)
             }
-        case .music:
-            if let track { musicView?.show(track) }
         case .home:
             homeView?.show(chips: chips)
             homeView?.show(actions: claudeActions, usage: usage)
@@ -300,7 +279,7 @@ public enum TouchFeedback: Sendable {
             presented = nil
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }
         }
-        musicView?.isLive = presented == .music && !displayAsleep
+        homeView?.card.isLive = presented == .home && !displayAsleep
     }
 
     // MARK: Building
@@ -310,7 +289,6 @@ public enum TouchFeedback: Sendable {
         let content: NSView
         switch kind {
         case .suggestions: content = makeSuggestions()
-        case .music: content = makeMusic()
         case .home: content = makeHome()
         }
         let id = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.\(kind)")
@@ -339,24 +317,14 @@ public enum TouchFeedback: Sendable {
         return makeRow(suggestionButtons, spacing: 8)
     }
 
-    private func makeMusic() -> NSView {
-        let view = MusicView()
-        view.close.onPress = { [weak self] in self?.closeMusic() }
-        view.previous.onPress = { [weak self] in self?.onPrevious?() }
-        view.playPause.onPress = { [weak self] in self?.onPlayPause?() }
-        view.next.onPress = { [weak self] in self?.onNext?() }
-        if let artwork { view.show(artwork) }
-        musicView = view
-        return view
-    }
-
     private func makeHome() -> NSView {
         let view = HomeBarView()
         view.onTouch = { [weak self] in self?.onTouch?(.press) }
         view.onTick = { [weak self] in self?.onTouch?(.tick) }
         view.onScreenshot = { SystemControls.screenshot() }
-        view.card.onOpen = { [weak self] in self?.openMusic() }
         view.card.playPause.onPress = { [weak self] in self?.onPlayPause?() }
+        view.card.previous.onPress = { [weak self] in self?.onPrevious?() }
+        view.card.next.onPress = { [weak self] in self?.onNext?() }
         view.sessions.onSession = { [weak self] id in self?.onSession?(id) }
         view.claude.onAction = { [weak self] id in self?.onClaudeAction?(id) }
         homeView = view

@@ -58,6 +58,8 @@ final class HomeBarView: NSView {
             if !down { self?.closePanel(after: 6) }
         }
         close.onPress = { [weak self] in self?.closePanel() }
+        card.onOpen = { [weak self] in self?.showMusic(true) }
+        card.close.onPress = { [weak self] in self?.showMusic(false) }
         connect(brightness, .brightness)
         connect(volume, .volume)
         camera.show(CameraFace.draw(open: true))
@@ -101,6 +103,7 @@ final class HomeBarView: NSView {
         if let track { card.show(track) }
         guard hasMusic != (track != nil) else { return }
         hasMusic = track != nil
+        if !hasMusic { showMusic(false, animated: false) }
         chooseContent()
     }
 
@@ -114,6 +117,11 @@ final class HomeBarView: NSView {
 
     private var keysX: CGFloat { bounds.width - 3 * Self.keyWidth - 2 * Self.gap }
     private var cardX: CGFloat { keysX - Self.gap - Self.cardWidth }
+    /// Open it reaches over the chats; the keys stay within reach.
+    private var cardFrame: NSRect {
+        card.isOpen ? NSRect(x: 0, y: 0, width: keysX - Self.gap, height: bounds.height)
+            : NSRect(x: cardX, y: 0, width: Self.cardWidth, height: bounds.height)
+    }
     private var contentWidth: CGFloat { (hasMusic ? cardX : keysX) - 2 * Self.gap }
 
     override func layout() {
@@ -122,7 +130,7 @@ final class HomeBarView: NSView {
         for (i, key) in [brightness, volume, camera].enumerated() {
             key.frame = NSRect(x: keysX + CGFloat(i) * (Self.keyWidth + Self.gap), y: 0, width: Self.keyWidth, height: height)
         }
-        card.frame = NSRect(x: cardX, y: 0, width: Self.cardWidth, height: height)
+        card.frame = cardFrame
         let content = NSRect(x: 0, y: 0, width: max(0, contentWidth), height: height)
         sessions.frame = content
         claude.frame = content
@@ -132,9 +140,34 @@ final class HomeBarView: NSView {
 
         // In place of the music and the keys. Without music it also keeps touches off the faded chats.
         let width = min(bounds.width, Self.panelWidth)
-        panel.frame = hasMusic ? NSRect(x: bounds.width - width, y: 0, width: width, height: height) : bounds
+        panel.frame = hasMusic && !card.isOpen ? NSRect(x: bounds.width - width, y: 0, width: width, height: height) : bounds
         slider.frame = NSRect(x: panel.bounds.width - width, y: 0, width: width - 8 - 52, height: height)
         close.frame = NSRect(x: panel.bounds.width - 52, y: 0, width: 52, height: height)
+    }
+
+    // MARK: The large music display
+
+    var isMusicOpen: Bool { card.isOpen }
+
+    func showMusic(_ open: Bool, animated: Bool = true) {
+        guard open != card.isOpen, hasMusic || !open else { return }
+        closePanel(animated: false)
+        let chats = [sessions, claude].filter { !$0.isHidden }
+        layoutSubtreeIfNeeded()
+        let place = open ? NSRect(x: 0, y: 0, width: keysX - Self.gap, height: bounds.height)
+            : NSRect(x: cardX, y: 0, width: Self.cardWidth, height: bounds.height)
+        card.stretch(to: place, open: open, animated: animated)
+        needsLayout = true
+        for view in [sessions, claude] {
+            guard animated, window != nil, chats.contains(view) else {
+                withoutAnimation { view.alphaValue = open ? 0 : 1 }
+                continue
+            }
+            Motion.fade(view, to: open ? 0 : 1, open ? 0.14 : 0.25, delay: open ? 0 : 0.14)
+            if !open, !Motion.isReduced {
+                view.layer.map { Motion.grow($0, from: 0.94, .spring(stiffness: 220, damping: 20), delay: 0.14) }
+            }
+        }
     }
 
     // MARK: Brightness and volume
@@ -181,7 +214,8 @@ final class HomeBarView: NSView {
     private func key(_ level: SystemLevel) -> FaceKey { level == .brightness ? brightness : volume }
 
     private func opacity(_ view: NSView) -> CGFloat {
-        (view === brightness && SystemLevel.brightness.value == nil) || (view === volume && SystemLevel.volume.value == nil) ? 0.35 : 1
+        if card.isOpen, view === sessions || view === claude { return 0 }
+        return (view === brightness && SystemLevel.brightness.value == nil) || (view === volume && SystemLevel.volume.value == nil) ? 0.35 : 1
     }
 
     /// What the open slider replaces.
