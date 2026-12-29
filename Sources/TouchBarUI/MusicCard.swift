@@ -297,7 +297,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
             line.tint = glow
             line.alphaValue = lineAlpha
             stage.opacity = barsAlpha
-            for (i, bar) in bars.enumerated() {
+            for bar in bars {
                 bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
                 bar.cornerRadius = Self.barWidth / 2
                 bar.removeAnimation(forKey: "bars")
