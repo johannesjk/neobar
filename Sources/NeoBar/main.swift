@@ -9,6 +9,7 @@ import Shared
 import TextMonitor
 import TouchBarUI
 import Agenda
+import Buds
 import ServiceManagement
 import Weather
 
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let weather = WeatherMonitor()
     private let battery = BatteryMonitor()
     private let agenda = AgendaMonitor()
+    private let buds = BudsLink()
     private var sessions: [ClaudeSessionInfo] = []
     private let queue = DispatchQueue(label: "touchbar.suggestions", qos: .userInteractive)
     private let defaults = UserDefaults.standard
@@ -109,6 +111,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if showsAppointments { startAgenda() }
         if CommandLine.arguments.contains("--start-at-login") { setLoginStart(true) }
 
+        buds.onState = { [weak self] in self?.presenter.showBuds($0) }
+        presenter.onBudsMode = { [weak self] in self?.buds.set($0) }
+        presenter.onBudsOpened = { [weak self] in self?.buds.refresh() }
+        presenter.onBudsPanel = { [weak self] in self?.buds.togglePanel() }
+        buds.start()
+
         music.onChange = { [weak self] info in self?.presenter.showNowPlaying(info) }
         music.onArtwork = { [weak self] image in self?.presenter.setArtwork(image) }
         music.onVideoDetails = { [weak self] in self?.presenter.showVideoDetails($0) }
@@ -172,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         music.stop()
         battery.stop()
         agenda.stop()
+        buds.stop()
         claudeStatus.stop()
         TrackpadHaptics.shared.release()
         presenter.uninstall()
