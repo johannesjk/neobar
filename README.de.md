@@ -8,7 +8,7 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 
 - **Männchen:** Ein kleiner Blumentopf ganz rechts zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet, und wie viel deiner Limits verbraucht ist. Antippen wechselt zwischen der NeoBar-Leiste und den Tasten der App davor, NeoBar merkt sich das je App. Langes Drücken öffnet Claude.
 - **Projekt auf einen Blick:** Jedes Projekt hat seine eigene Farbe. Ändert sich etwas, färbt sich der Topf und zeigt kurz den Projektnamen und den Stand. Fragt Claude dich etwas, bleibt das stehen, bis du geantwortet hast.
-- **Helligkeit und Lautstärke:** Große bunte Tasten mit Gesichtern. Antippen öffnet den Slider, halten und ziehen stellt direkt ein, mit Vibration bei jeder Stufe. Ein Tipp auf den Lautstärke-Slider schaltet stumm.
+- **Helligkeit und Lautstärke:** Große bunte Tasten mit Gesichtern. Antippen öffnet den Slider, halten und ziehen stellt direkt ein, mit Vibration bei jeder Stufe. Oben am Bildschirm läuft Apples eigene Anzeige live mit. Danach gleitet der Slider weich in seine Taste zurück. Ein Tipp auf den Lautstärke-Slider schaltet stumm.
 - **Kamera:** Öffnet die Screenshot-Leiste von macOS.
 - **Alle Chats:** Links steht eine Taste je laufender Claude-Code-Sitzung auf diesem Mac. Ein Tipp darauf soll den Chat öffnen, das ist noch ungetestet. Sitzungen in der Cloud oder auf anderen Rechnern erscheinen nicht. In der Claude-App stehen dort Neuer Chat, neue Code-Sitzung, Stopp (ungetestet) und deine Limits, wenn Platz ist.
 - **Apples Tasten:** Helligkeit, Lautstärke und Screenshot von Apple lassen sich im Menü ausblenden. Beim Beenden holt NeoBar sie zurück.

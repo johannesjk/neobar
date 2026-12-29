@@ -120,7 +120,7 @@ public enum TouchFeedback: Sendable {
         endHold()
         words = []
         musicOpen = false
-        homeView?.closePanel()
+        homeView?.closePanel(animated: false)
         slotKeeper?.stop()
         slotKeeper = nil
         stripWatcher?.stop()
@@ -295,7 +295,7 @@ public enum TouchFeedback: Sendable {
         }
 
         if wanted != presented {
-            if wanted == .home { homeView?.refreshLevels() } else { homeView?.closePanel() }
+            if wanted == .home { homeView?.refreshLevels() } else { homeView?.closePanel(animated: false) }
             if let presented, let old = bars[presented] { _ = TBBridge.dismiss(old) }
             presented = nil
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }

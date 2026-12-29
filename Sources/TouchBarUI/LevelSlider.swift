@@ -79,6 +79,7 @@ final class LevelSlider: NSView {
         level.set(next)
         muted = muted && next == 0
         value = next
+        LevelDisplay.show(level, next, muted: muted)
         let before = shownFace
         place()
         if next == 0 || next == 1 {
@@ -104,6 +105,7 @@ final class LevelSlider: NSView {
         guard level == .volume, alphaValue == 1 else { return }
         SystemLevel.toggleMute()
         muted = SystemLevel.isMuted
+        LevelDisplay.show(level, value, muted: muted)
         hop(from: 0.72)
         place()
     }
@@ -180,6 +182,21 @@ final class LevelSlider: NSView {
         }
         setAccessibilityValue(muted ? "stumm" : "\(Int((value * 100).rounded())) Prozent")
     }
+
+    /// The face travels from (or to) a place in the slider while the finger may already move it.
+    func travel(_ x: CGFloat, home: Bool, duration: TimeInterval, timing: CAMediaTimingFunction) {
+        let way = CABasicAnimation(keyPath: "position.x")
+        way.isAdditive = true
+        way.fromValue = home ? 0 : x - face.position.x
+        way.toValue = home ? x - face.position.x : 0
+        way.duration = duration
+        way.timingFunction = timing
+        way.fillMode = .forwards
+        way.isRemovedOnCompletion = !home
+        face.add(way, forKey: "travel")
+    }
+
+    func endTravel() { face.removeAnimation(forKey: "travel") }
 
     /// One short bounce. Core Animation removes it at the end.
     private func hop(from scale: CGFloat) {

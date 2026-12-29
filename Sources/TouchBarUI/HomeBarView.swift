@@ -22,7 +22,9 @@ final class HomeBarView: NSView {
     private let brightness = FaceKey(colors: LevelSlider.colors(.brightness), label: "Helligkeit")
     private let volume = FaceKey(colors: LevelSlider.colors(.volume), label: "Lautstärke")
     private let camera = FaceKey(colors: CameraFace.colors, label: "Bildschirmfoto", pictureSize: CameraFace.size)
-    private let panel = NSView()
+    private let panel = SliderPanel()
+    /// Counts the transitions, so that an interrupted one does not end the next.
+    private var morphs = 0
     private let slider = LevelSlider(.volume)
     private let close = PillButton(symbol: "xmark", label: "Schließen", color: .pillStrong)
     private var closing: Timer?
@@ -153,7 +155,7 @@ final class HomeBarView: NSView {
                 self.closing?.invalidate()
                 if self.open(level) { self.slider.begin() }
             case .moved(let distance):
-                guard !self.panel.isHidden else { return }
+                guard self.panel.isOpen else { return }
                 // The figure's slot adds a little way on the right.
                 let room = self.bounds.width + 60 - key.frame.minX - key.startX
                 self.slider.drag(distance, span: 260, room: room)
@@ -163,34 +165,102 @@ final class HomeBarView: NSView {
         }
     }
 
+    // The slider grows out of its key and shrinks back into it; the little face travels along.
+    private static let openTime: TimeInterval = 0.42, closeTime: TimeInterval = 0.55
+    private static let openTiming = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+    private static let closeTiming = CAMediaTimingFunction(controlPoints: 0.45, 0, 0.15, 1)
+
+    private func key(_ level: SystemLevel) -> FaceKey { level == .brightness ? brightness : volume }
+    private var mayMove: Bool { window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     @discardableResult private func open(_ level: SystemLevel) -> Bool {
         guard level.value != nil else { return false }
+        let wasOpen = panel.isOpen
         slider.level = level
         slider.refresh()
-        guard panel.isHidden else { return true }
+        guard !wasOpen else { return true }
+        let closingNow = !panel.isHidden
+        panel.isOpen = true
         panel.isHidden = false
+        slider.endTravel()
         layoutSubtreeIfNeeded()
-        guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = panel.layer else { return true }
-        // Unfolds from the right; the layer's origin is at its left.
-        let start: CGFloat = 0.45, anchor = layer.anchorPoint.x
-        let shift = panel.bounds.width * (1 - start) * (1 - anchor)
-        let spring = CASpringAnimation(keyPath: "transform")
-        spring.fromValue = CATransform3DConcat(CATransform3DMakeScale(start, 1, 1), CATransform3DMakeTranslation(shift, 0, 0))
-        spring.toValue = CATransform3DIdentity
-        spring.damping = 24
-        spring.stiffness = 340
-        spring.duration = 0.4
-        layer.add(spring, forKey: "open")
+        morph(from: closingNow ? nil : panel.convert(key(level).frame, from: self), to: panel.bounds,
+              opacity: (closingNow ? nil : 0, 1), fade: (0, 0.1), duration: Self.openTime, timing: Self.openTiming)
+        if mayMove {
+            slider.travel(slider.convert(NSPoint(x: key(level).frame.midX, y: 0), from: self).x,
+                          home: false, duration: Self.openTime, timing: Self.openTiming)
+        }
         return true
     }
 
-    func closePanel() {
+    func closePanel(animated: Bool = true) {
         closing?.invalidate()
         closing = nil
-        guard !panel.isHidden else { return }
-        panel.isHidden = true
+        guard panel.isOpen || (!animated && !panel.isHidden) else { return }
+        panel.isOpen = false
         refreshLevels()
-        (slider.level == .brightness ? brightness : volume).hop()
+        guard animated, window != nil else {
+            hidePanel()
+            return
+        }
+        let key = key(slider.level)
+        morph(from: nil, to: panel.convert(key.frame, from: self), opacity: (nil, 0), fade: (0.6, 0.4),
+              duration: Self.closeTime, timing: Self.closeTiming)
+        if mayMove {
+            slider.travel(slider.convert(NSPoint(x: key.frame.midX, y: 0), from: self).x,
+                          home: true, duration: Self.closeTime, timing: Self.closeTiming)
+        }
+    }
+
+    private func hidePanel() {
+        morphs += 1
+        panel.isHidden = true
+        panel.layer?.mask = nil
+        panel.layer?.removeAllAnimations()
+        withoutAnimation { panel.layer?.opacity = 1 }
+        slider.endTravel()
+    }
+
+    /// Moves the visible part of the panel. A nil start continues from what is on the bar right now.
+    /// `fade` is when the change of opacity begins and how long it takes, as parts of the duration.
+    private func morph(from: CGRect?, to: CGRect, opacity: (Float?, Float), fade: (Double, Double),
+                       duration: TimeInterval, timing: CAMediaTimingFunction) {
+        morphs += 1
+        let now = morphs
+        guard window != nil, let layer = panel.layer else { return }
+        let startOpacity = opacity.0 ?? layer.presentation()?.opacity ?? layer.opacity
+        let window = panel.opening
+        let start = from ?? (layer.mask == nil ? panel.bounds : window.presentation()?.frame ?? window.frame)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.morphs == now else { return }
+                if self.panel.isOpen { self.panel.layer?.mask = nil } else { self.hidePanel() }
+            }
+        }
+        withoutAnimation {
+            window.frame = mayMove ? to : panel.bounds
+            layer.mask = window
+            layer.opacity = opacity.1
+        }
+        if mayMove {
+            for (path, a, b) in [("position.x", start.midX, to.midX), ("bounds.size.width", start.width, to.width)] {
+                let move = CABasicAnimation(keyPath: path)
+                move.fromValue = a
+                move.toValue = b
+                move.duration = duration
+                move.timingFunction = timing
+                window.add(move, forKey: path)
+            }
+        }
+        let blend = CABasicAnimation(keyPath: "opacity")
+        blend.fromValue = startOpacity
+        blend.toValue = opacity.1
+        blend.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + duration * fade.0
+        blend.duration = duration * fade.1
+        blend.fillMode = .backwards
+        layer.add(blend, forKey: "blend")
+        CATransaction.commit()
     }
 
     private func closePanel(after delay: TimeInterval) {
@@ -202,4 +272,18 @@ final class HomeBarView: NSView {
         RunLoop.main.add(timer, forMode: .common)
         closing = timer
     }
+}
+
+/// The slider's ground. While it shrinks back into its key, touches already belong to what is below.
+private final class SliderPanel: NSView {
+    var isOpen = false
+    /// The visible part during a transition.
+    let opening: CALayer = {
+        let layer = CALayer()
+        layer.backgroundColor = .black
+        layer.cornerRadius = 12
+        return layer
+    }()
+
+    override func hitTest(_ point: NSPoint) -> NSView? { isOpen ? super.hitTest(point) : nil }
 }
