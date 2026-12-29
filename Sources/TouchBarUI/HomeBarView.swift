@@ -10,13 +10,15 @@ final class HomeBarView: NSView {
     private static let keyWidth: CGFloat = 74
     private static let cardWidth: CGFloat = 264
     private static let backWidth: CGFloat = 72
-    /// The open music goes back by itself after this time without a touch.
-    private static let musicTime: TimeInterval = 12
+    /// The open music or overview goes back by itself after this time without a touch.
+    private static let restTime: TimeInterval = 12
     private static let leastContent: CGFloat = 150
 
     let card = MusicCard()
     let sessions = SessionsBarView()
     let claude = ClaudeBarView()
+    /// All chats over the whole bar, and the way into the Claude app.
+    let overview = SessionsBarView(limit: 6)
     var onTouch: (() -> Void)?
     /// The slider passed one of its steps.
     var onTick: (() -> Void)?
@@ -30,7 +32,15 @@ final class HomeBarView: NSView {
     private var morphs = 0
     private let slider = LevelSlider(.volume)
     private let back = FaceKey(colors: [CGColor(gray: 0.34, alpha: 1), CGColor(gray: 0.24, alpha: 1)], label: "Zurück zur Leiste")
-    private var musicRest: Timer?
+    private let app = FaceKey(colors: [CGColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1), CGColor(srgbRed: 0.93, green: 0.63, blue: 0.42, alpha: 1)],
+                              label: "Claude öffnen")
+    private let noChats = NSTextField(labelWithString: "Gerade läuft kein Chat auf diesem Mac")
+    private(set) var isOverviewOpen = false
+    var onSession: ((String) -> Void)?
+    var onApp: (() -> Void)?
+    var onOverviewClosed: (() -> Void)?
+    /// Closes the music or the overview when nobody touches the bar.
+    private var rest: Timer?
     private var closing: Timer?
     private var chips: [ClaudeSessionChip] = []
     private var chipIDs: Set<String> = []
@@ -39,27 +49,44 @@ final class HomeBarView: NSView {
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 30))
-        sessions.isEmbedded = true
-        claude.isEmbedded = true
         panel.wantsLayer = true
         panel.addSubview(slider)
         panel.isHidden = true
-        [sessions, claude, card, brightness, volume, camera, panel, back].forEach(addSubview)
-        [sessions, claude].forEach { $0.wantsLayer = true }
+        [sessions, claude, card, brightness, volume, camera, panel, overview, noChats, app, back].forEach(addSubview)
+        [sessions, claude, overview, noChats].forEach { $0.wantsLayer = true }
         fillWidth(self)
 
         let touched: () -> Void = { [weak self] in
             self?.onTouch?()
-            self?.restMusic()
+            self?.restLater()
         }
         back.show(symbolBitmap("chevron.left", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
         back.alphaValue = 0
         back.takesTouches = false
         back.onTap = { [weak self] in self?.goBack() }
-        for key in [brightness, volume, camera, back] { key.onTouch = touched }
+        for key in [brightness, volume, camera, back, app] { key.onTouch = touched }
         card.onTouch = touched
         sessions.onTouch = touched
         claude.onTouch = touched
+        overview.onTouch = touched
+        app.show(symbolBitmap("sparkle", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
+        app.takesTouches = false
+        app.onTap = { [weak self] in
+            self?.showOverview(false)
+            self?.onApp?()
+        }
+        noChats.font = .systemFont(ofSize: 14, weight: .medium)
+        noChats.textColor = NSColor(white: 0.75, alpha: 1)
+        [overview, app, noChats].forEach { $0.alphaValue = 0 }
+        overview.isHidden = true
+        noChats.isHidden = true
+        sessions.onSession = { [weak self] id in self?.onSession?(id) }
+        overview.onSession = { [weak self] id in
+            self?.showOverview(false)
+            self?.onSession?(id)
+        }
+        sessions.onMore = { [weak self] in self?.showOverview(true) }
+        claude.onChats = { [weak self] in self?.showOverview(true) }
         slider.onTouch = touched
         slider.onTick = { [weak self] in self?.onTick?() }
         slider.onUse = { [weak self] down in
@@ -92,6 +119,10 @@ final class HomeBarView: NSView {
         let ids = Set(chips.map(\.id))
         if ids == chipIDs { sessions.update(chips) } else { sessions.arrange(chips) }
         chipIDs = ids
+        if isOverviewOpen {
+            if self.chips.isEmpty { overview.arrange(chips) } else { overview.update(chips) }
+            noChats.isHidden = !chips.isEmpty
+        }
         self.chips = chips
         // Drawn only where it can be seen.
         if inClaude { claude.show(chips) }
@@ -153,6 +184,10 @@ final class HomeBarView: NSView {
         panel.frame = bounds
         let left = Self.backWidth + Self.gap
         slider.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left), height: height)
+        app.frame = NSRect(x: bounds.width - Self.keyWidth, y: 0, width: Self.keyWidth, height: height)
+        overview.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left - Self.keyWidth), height: height)
+        let line = noChats.intrinsicContentSize
+        noChats.frame = NSRect(x: left + 8, y: ((height - line.height) / 2).rounded(), width: line.width + 4, height: line.height)
         back.frame = NSRect(x: 0, y: 0, width: Self.backWidth, height: height)
     }
 
@@ -163,13 +198,15 @@ final class HomeBarView: NSView {
     func showMusic(_ open: Bool, animated: Bool = true) {
         guard open != card.isOpen, hasMusic || !open else { return }
         closePanel(animated: false)
+        if open { showOverview(false, animated: false) }
         let chats = [sessions, claude].filter { !$0.isHidden }
         layoutSubtreeIfNeeded()
         card.stretch(to: cardFrame(open: open), open: open, animated: animated)
         needsLayout = true
-        showBack(open, animated: animated)
-        restMusic()
+        showBack(open || isOverviewOpen, animated: animated)
+        restLater()
         for view in [sessions, claude] {
+            guard !isOverviewOpen else { break }
             guard animated, window != nil, chats.contains(view) else {
                 withoutAnimation { view.alphaValue = open ? 0 : 1 }
                 continue
@@ -181,28 +218,99 @@ final class HomeBarView: NSView {
         }
     }
 
-    /// Starts the time to rest anew, or ends it when the music is not open.
-    private func restMusic() {
-        musicRest?.invalidate()
-        musicRest = nil
-        guard card.isOpen else { return }
-        let timer = Timer(timeInterval: Self.musicTime, repeats: false) { [weak self] _ in
+    /// Starts the time to rest anew, or ends it when nothing is open.
+    private func restLater() {
+        rest?.invalidate()
+        rest = nil
+        guard card.isOpen || isOverviewOpen else { return }
+        let timer = Timer(timeInterval: Self.restTime, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 // Not under an open slider: that one closes first.
-                if self.panel.isOpen { self.restMusic() } else { self.showMusic(false) }
+                if self.panel.isOpen { self.restLater() } else { self.goBack() }
             }
         }
         timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
-        musicRest = timer
+        rest = timer
+    }
+
+    // MARK: All chats
+
+    func showOverview(_ open: Bool, animated: Bool = true) {
+        guard open != isOverviewOpen else { return }
+        closePanel(animated: false)
+        isOverviewOpen = open
+        let places = Dictionary(sessions.chipViews.map { ($0.id, overview.convert($0.view.frame, from: sessions)) },
+                                uniquingKeysWith: { a, _ in a })
+        let moves = animated && window != nil && !Motion.isReduced
+        // The chips themselves travel only from where they can be seen.
+        let travels = moves && !sessions.isHidden && !card.isOpen
+        app.takesTouches = open
+        if open {
+            overview.isHidden = false
+            noChats.isHidden = !chips.isEmpty
+            layoutSubtreeIfNeeded()
+            overview.arrange(chips)
+            overview.layoutSubtreeIfNeeded()
+        }
+        showBack(open || card.isOpen, animated: animated)
+        restLater()
+        let under: [NSView] = [brightness, volume, camera, card, sessions, claude]
+        guard animated, window != nil else {
+            withoutAnimation {
+                for view in under { view.alphaValue = opacity(view) }
+                for view in [overview, app, noChats] { view.alphaValue = open ? 1 : 0 }
+            }
+            endOverview()
+            return
+        }
+        morphs += 1
+        let now = morphs
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.morphs == now else { return }
+                self.endOverview()
+            }
+        }
+        for view in under {
+            if view.isHidden { withoutAnimation { view.alphaValue = opacity(view) } }
+            else { Motion.fade(view, to: opacity(view), open ? 0.14 : 0.24, delay: open ? 0 : 0.1) }
+        }
+        Motion.fade(overview, to: open ? 1 : 0, open ? 0.12 : 0.18)
+        Motion.fade(noChats, to: open ? 1 : 0, open ? 0.2 : 0.14)
+        Motion.fade(app, to: open ? 1 : 0, open ? 0.2 : 0.14, delay: open ? 0.16 : 0)
+        if moves {
+            for (i, chip) in overview.chipViews.enumerated() {
+                guard let layer = chip.view.layer else { continue }
+                if travels, let place = places[chip.id] {
+                    if open { Motion.slide(chip.view, from: place, .spring(stiffness: 210, damping: 24)) }
+                } else if open {
+                    Motion.grow(layer, from: 0.75, .spring(stiffness: 240, damping: 19), delay: 0.03 * Double(i))
+                }
+            }
+            if open { app.layer.map { Motion.grow($0, from: 0.7, .spring(stiffness: 260, damping: 19), delay: 0.16) } }
+            else {
+                for view in under where !view.isHidden && opacity(view) > 0 {
+                    view.layer.map { Motion.grow($0, from: 0.93, .spring(stiffness: 220, damping: 19), delay: 0.1) }
+                }
+            }
+        }
+        CATransaction.commit()
+        if !open { onOverviewClosed?() }
+    }
+
+    private func endOverview() {
+        overview.isHidden = !isOverviewOpen
+        noChats.isHidden = !isOverviewOpen || !chips.isEmpty
     }
 
     // MARK: The way back
 
     /// One step back towards the usual bar. False if it already shows.
     @discardableResult func goBack() -> Bool {
-        if panel.isOpen { closePanel() } else if card.isOpen { showMusic(false) } else { return false }
+        if panel.isOpen { closePanel() } else if isOverviewOpen { showOverview(false) } else if card.isOpen { showMusic(false) } else { return false }
         return true
     }
 
@@ -272,6 +380,7 @@ final class HomeBarView: NSView {
     private func key(_ level: SystemLevel) -> FaceKey { level == .brightness ? brightness : volume }
 
     private func opacity(_ view: NSView) -> CGFloat {
+        if isOverviewOpen { return 0 }
         if card.isOpen, view === sessions || view === claude { return 0 }
         return (view === brightness && SystemLevel.brightness.value == nil) || (view === volume && SystemLevel.volume.value == nil) ? 0.35 : 1
     }
@@ -323,7 +432,7 @@ final class HomeBarView: NSView {
         closing = nil
         guard panel.isOpen || (!animated && !panel.isHidden) else { return }
         panel.isOpen = false
-        showBack(card.isOpen, animated: animated)
+        showBack(card.isOpen || isOverviewOpen, animated: animated)
         drawLevels()
         guard animated, window != nil else {
             hidePanel()

@@ -1,33 +1,32 @@
 import AppKit
 import Shared
 
-/// Buttons for the Claude app: close, the offered actions, "stop" on its own, session marks.
-/// Places its subviews by hand, only when the content or the width changes.
+/// Buttons for the Claude app: the offered actions, "stop" on its own, the chats' marks,
+/// which open the overview. Places its subviews by hand, only when the content or the width changes.
 final class ClaudeBarView: NSView {
     /// This action interrupts work, so it looks different and keeps its distance.
     private static let stopID = "stop"
     private static let gap: CGFloat = 6
-    private static let closeWidth: CGFloat = 40
     private static let stopWidth: CGFloat = 48
     private static let stopDistance: CGFloat = 16
 
     var onAction: ((String) -> Void)?
-    var onTouch: (() -> Void)? { didSet { close.onTouch = onTouch } }
-    let close = PillButton(symbol: "xmark", label: "Schließen", color: .pillStrong)
-
-    /// Without its own close button, inside the home bar.
-    var isEmbedded = false { didSet { close.isHidden = isEmbedded; needsLayout = true } }
+    var onTouch: (() -> Void)? { didSet { chats.onTouch = onTouch } }
+    var onChats: (() -> Void)?
 
     private var actions: [ClaudeAction] = []
     private var buttons: [PillButton] = []
     private var stop: PillButton?
     private let marks = SessionMarksView()
+    private let chats = PillButton(color: .pill)
     private let meters = UsageMetersView()
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 30))
-        addSubview(close)
-        addSubview(marks)
+        chats.setAccessibilityLabel("Alle Chats")
+        chats.onPress = { [weak self] in self?.onChats?() }
+        chats.addSubview(marks)
+        addSubview(chats)
         addSubview(meters)
         fillWidth(self)
     }
@@ -72,12 +71,13 @@ final class ClaudeBarView: NSView {
     override func layout() {
         super.layout()
         let height = bounds.height
-        close.frame = NSRect(x: 0, y: 0, width: Self.closeWidth, height: height)
-
         var right = bounds.width
+        chats.isHidden = marks.width == 0
         if marks.width > 0 {
-            right -= marks.width
-            marks.frame = NSRect(x: right, y: 0, width: marks.width, height: height)
+            let width = max(56, marks.width + 16)
+            right -= width
+            chats.frame = NSRect(x: right, y: 0, width: width, height: height)
+            marks.frame = NSRect(x: ((width - marks.width) / 2).rounded(), y: 0, width: marks.width, height: height)
             right -= 8
         }
         // Room for "stop" is always kept free, so the other buttons do not move when it comes or goes.
@@ -87,7 +87,7 @@ final class ClaudeBarView: NSView {
 
         let plain = actions.filter { $0.id != Self.stopID }
         guard !plain.isEmpty else { return }
-        var x = isEmbedded ? 0 : Self.closeWidth + Self.gap
+        var x: CGFloat = 0
         let room = max(0, right - x - Self.gap * CGFloat(plain.count - 1))
 
         // The roomiest style that fits; if none does, the narrowest one, shrunk evenly.

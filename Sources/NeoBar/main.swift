@@ -78,8 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         presenter.onClaudeAction = { [weak self] id in self?.actions.perform(id) }
         presenter.onSession = { [weak self] id in
-            guard let self, let host = self.sessions.first(where: { $0.id == id })?.hostSessionID else { return }
-            self.actions.open(sessionID: host)
+            guard let self, let session = self.sessions.first(where: { $0.id == id }) else { return }
+            self.actions.open(session)
         }
         presenter.onPlayPause = { [weak self] in self?.music.togglePlayPause() }
         presenter.onNext = { [weak self] in self?.music.next() }

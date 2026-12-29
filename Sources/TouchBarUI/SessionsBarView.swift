@@ -11,30 +11,18 @@ final class SessionsBarView: NSView {
         let face: SessionChipFace
     }
 
-    private static let limit = 4
     private static let gap: CGFloat = 6
-    private static let sideWidth: CGFloat = 40
     private static let moreWidth: CGFloat = 30
     private static let widest: CGFloat = 210
     private static let narrowest: CGFloat = 112
 
     var onSession: ((String) -> Void)?
-    var onTouch: (() -> Void)? {
-        didSet { close.onTouch = onTouch; app.onTouch = onTouch }
-    }
-    let close = PillButton(symbol: "xmark", label: "Schließen", color: .pillStrong)
-    let app = PillButton(symbol: "sparkle", label: "Claude öffnen", color: .claudeWarm)
+    var onTouch: (() -> Void)? { didSet { moreButton.onTouch = onTouch } }
+    /// A tap on "+n".
+    var onMore: (() -> Void)?
 
-    /// Without its own side buttons, inside the home bar.
-    var isEmbedded = false {
-        didSet {
-            close.isHidden = isEmbedded
-            app.isHidden = isEmbedded
-            needsLayout = true
-        }
-    }
-    private var side: CGFloat { isEmbedded ? 0 : Self.sideWidth + Self.gap }
-
+    private let limit: Int
+    private let moreButton = PillButton(color: .clear)
     private let more = NSTextField(labelWithString: "")
     private var slots: [Slot] = []
     private var known: [ClaudeSessionChip] = []
@@ -42,11 +30,15 @@ final class SessionsBarView: NSView {
     /// Chips the widths were chosen for.
     private var planned = 1
 
-    init() {
+    init(limit: Int = 4) {
+        self.limit = limit
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 30))
         more.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         more.alignment = .center
-        [close, app, more].forEach(addSubview)
+        moreButton.addSubview(more)
+        moreButton.setAccessibilityLabel("Alle Chats")
+        moreButton.onPress = { [weak self] in self?.onMore?() }
+        addSubview(moreButton)
         fillWidth(self)
     }
 
@@ -58,7 +50,7 @@ final class SessionsBarView: NSView {
     func arrange(_ chips: [ClaudeSessionChip]) {
         slots.forEach { $0.button.removeFromSuperview() }
         slots = []
-        let fitting = isEmbedded ? max(1, min(Self.limit, Int((room + Self.gap) / (Self.narrowest + Self.gap)))) : Self.limit
+        let fitting = max(1, min(limit, Int((room + Self.gap) / (Self.narrowest + Self.gap))))
         planned = min(max(chips.count, 1), fitting)
         known = chips
         arrangedWidth = bounds.width
@@ -107,8 +99,8 @@ final class SessionsBarView: NSView {
     }
 
     private func show(_ slot: Slot) {
-        // Without a host session there is no chat to open: plain information, not a button.
-        let opens = slot.chip.session.hostSessionID != nil
+        // Without an id there is no chat to open: plain information, not a button.
+        let opens = slot.chip.session.canOpen
         slot.face.show(slot.chip)
         slot.button.isEnabled = opens && !slot.gone
         slot.button.fillColor = opens ? .pill : .infoOnly
@@ -120,36 +112,38 @@ final class SessionsBarView: NSView {
     private func countHidden(_ chips: [ClaudeSessionChip]) {
         let hidden = chips.filter { chip in !slots.contains { $0.chip.id == chip.id } }
         let text = hidden.isEmpty ? "" : "+\(hidden.count)"
-        if more.stringValue != text { more.stringValue = text }
+        if more.stringValue != text { more.stringValue = text; needsLayout = true }
         let urgent = hidden.contains { $0.session.activity == .waitingForUser }
         more.textColor = urgent ? .systemOrange : .white
     }
+
+    /// The chips by session, for a transition.
+    var chipViews: [(id: String, view: NSView)] { slots.map { ($0.chip.id, $0.button) } }
 
     // MARK: Places
 
     /// Room for chips; the places of "+n" and the side buttons are always kept.
     private var room: CGFloat {
-        max(0, bounds.width - 2 * side - Self.moreWidth)
+        max(0, bounds.width - Self.moreWidth)
     }
     private var chipWidth: CGFloat {
         max(1, min(Self.widest, (room - CGFloat(planned - 1) * Self.gap) / CGFloat(planned)).rounded(.down))
     }
     private var capacity: Int {
-        min(Self.limit, max(planned, Int((room + Self.gap) / (chipWidth + Self.gap))))
+        min(limit, max(planned, Int((room + Self.gap) / (chipWidth + Self.gap))))
     }
 
     override func layout() {
         super.layout()
         // Music came or went, so another number of chips fits.
-        if isEmbedded, bounds.width != arrangedWidth, !known.isEmpty { arrange(known) }
+        if bounds.width != arrangedWidth, !known.isEmpty { arrange(known) }
         let height = bounds.height
-        close.frame = NSRect(x: 0, y: 0, width: Self.sideWidth, height: height)
-        app.frame = NSRect(x: bounds.width - Self.sideWidth, y: 0, width: Self.sideWidth, height: height)
         let lineHeight = more.intrinsicContentSize.height
-        more.frame = NSRect(x: bounds.width - side - Self.moreWidth, y: ((height - lineHeight) / 2).rounded(),
-                            width: Self.moreWidth, height: lineHeight)
+        moreButton.isHidden = more.stringValue.isEmpty
+        moreButton.frame = NSRect(x: bounds.width - Self.moreWidth, y: 0, width: Self.moreWidth, height: height)
+        more.frame = NSRect(x: 0, y: ((height - lineHeight) / 2).rounded(), width: Self.moreWidth, height: lineHeight)
         for (i, slot) in slots.enumerated() {
-            slot.button.frame = NSRect(x: side + CGFloat(i) * (chipWidth + Self.gap), y: 0,
+            slot.button.frame = NSRect(x: CGFloat(i) * (chipWidth + Self.gap), y: 0,
                                        width: chipWidth, height: height)
         }
     }
@@ -195,13 +189,13 @@ final class SessionChipFace: NSView {
         project.textColor = color
         let name = session.project.isEmpty ? "Claude" : session.project
         if project.stringValue != name { project.stringValue = name }
-        let chat = session.title ?? ""
+        let chat = session.title ?? [chip.number.map { "Chat \($0)" }, look.name].compactMap(\.self).joined(separator: ", ")
         if title.stringValue != chat {
             title.stringValue = chat
             title.isHidden = chat.isEmpty
             needsLayout = true
         }
-        spokenText = [name, chat, look.name].filter { !$0.isEmpty }.joined(separator: ", ")
+        spokenText = [name, chat, session.title == nil ? "" : look.name].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     override func layout() {

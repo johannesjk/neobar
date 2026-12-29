@@ -24,7 +24,13 @@ import Shared
             colors[project] = pick ?? 0
             defaults.set(colors, forKey: Self.key)
         }
-        return sessions.map { ClaudeSessionChip(session: $0, colorIndex: colors[$0.project] ?? 0) }
+        let sizes = Dictionary(grouping: sessions, by: \.project).mapValues(\.count)
+        var counted: [String: Int] = [:]
+        return sessions.map { session in
+            counted[session.project, default: 0] += 1
+            return ClaudeSessionChip(session: session, colorIndex: colors[session.project] ?? 0,
+                                     number: sizes[session.project, default: 0] > 1 ? counted[session.project] : nil)
+        }
     }
 
     enum Change: Equatable { case keep, set(ClaudeNotice?) }

@@ -4,7 +4,7 @@ import Shared
 /// Buttons for the bar while the Claude desktop app is in front.
 ///
 /// The buttons use documented routes: `claude://` links, which open a new chat or session and at most
-/// prefill its prompt, and Esc, which stops the answer in the Code tab. `open(sessionID:)` uses a link that
+/// prefill its prompt, and Esc, which stops the answer in the Code tab. `open(_:)` uses a link that
 /// Claude's own menus use but that is not documented. Nothing here reads Claude's interface.
 @MainActor public final class ClaudeActions: ClaudeActionsProviding {
     public var onActions: (([ClaudeAction]) -> Void)?
@@ -72,11 +72,24 @@ import Shared
     /// session, leads to the start page of the Code tab, never to another session.
     /// Not `claude://resume`, which imports a CLI session, and not `code/needs-input`, which falls back
     /// to a different waiting session.
-    public func open(sessionID: String) {
-        guard let url = Self.sessionLink(sessionID),
+    ///
+    /// A chat of a Claude project opens in its project, through the same link that the project's own page has.
+    public func open(_ session: ClaudeSessionInfo) {
+        guard let url = Self.projectLink(session) ?? session.hostSessionID.flatMap(Self.sessionLink),
               let claude = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID)
                   .first(where: { !$0.isTerminated }) else { return }
         Self.open(url, in: claude)
+    }
+
+    private static func projectLink(_ session: ClaudeSessionInfo) -> URL? {
+        func isID(_ text: String, _ prefix: String) -> Bool {
+            text.hasPrefix(prefix) && (12...120).contains(text.utf8.count)
+                && text.utf8.allSatisfy { UInt8(ascii: "0")...UInt8(ascii: "9") ~= $0 || UInt8(ascii: "a")...UInt8(ascii: "z") ~= $0
+                    || UInt8(ascii: "A")...UInt8(ascii: "Z") ~= $0 || $0 == UInt8(ascii: "_") }
+        }
+        guard let project = session.projectID, isID(project, "chan_"),
+              let chat = session.remoteSessionID, isID(chat, "session_") else { return nil }
+        return URL(string: "claude://code/project/\(project)?thread=\(chat)")
     }
 
     private static func sessionLink(_ id: String) -> URL? {

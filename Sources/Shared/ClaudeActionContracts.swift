@@ -5,16 +5,22 @@ public struct ClaudeSessionInfo: Equatable, Sendable, Identifiable {
     public var id: String
     public var activity: ClaudeActivity
     public var lastChange: Date
-    /// Name of the project folder, e.g. "KI-Werkstatt".
+    /// Name of the Claude project; for a chat without one the name of its folder.
     public var project: String
     /// Title of the chat, nil until it has one.
     public var title: String?
     /// The desktop app's own id ("local_…"). Without it a tap cannot open the chat.
     public var hostSessionID: String?
+    /// Ids on claude.ai of the project ("chan_…") and of the chat in it ("session_…").
+    public var projectID: String?
+    public var remoteSessionID: String?
+    public var canOpen: Bool { hostSessionID != nil || (projectID != nil && remoteSessionID != nil) }
     public init(id: String, activity: ClaudeActivity, lastChange: Date,
-                project: String = "", title: String? = nil, hostSessionID: String? = nil) {
+                project: String = "", title: String? = nil, hostSessionID: String? = nil,
+                projectID: String? = nil, remoteSessionID: String? = nil) {
         self.id = id; self.activity = activity; self.lastChange = lastChange
         self.project = project; self.title = title; self.hostSessionID = hostSessionID
+        self.projectID = projectID; self.remoteSessionID = remoteSessionID
     }
 }
 
@@ -50,9 +56,11 @@ public struct ClaudeNotice: Equatable, Sendable {
 public struct ClaudeSessionChip: Equatable, Sendable, Identifiable {
     public var session: ClaudeSessionInfo
     public var colorIndex: Int
+    /// Tells chats of one project apart while they have no title; nil when there is only one.
+    public var number: Int?
     public var id: String { session.id }
-    public init(session: ClaudeSessionInfo, colorIndex: Int) {
-        self.session = session; self.colorIndex = colorIndex
+    public init(session: ClaudeSessionInfo, colorIndex: Int, number: Int? = nil) {
+        self.session = session; self.colorIndex = colorIndex; self.number = number
     }
 }
 

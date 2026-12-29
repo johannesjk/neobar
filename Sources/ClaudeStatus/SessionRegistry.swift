@@ -20,6 +20,8 @@ struct RegistryEntry {
     var chosenName: String?
     /// The desktop app's own id of the chat; nil for terminal sessions.
     var hostSessionID: String?
+    /// The chat's id on claude.ai, for chats of a Claude project.
+    var remoteSessionID: String?
 
     private struct File: Decodable {
         var pid: Int32
@@ -32,6 +34,7 @@ struct RegistryEntry {
         var name: String?
         var nameSource: String?
         var hostSessionId: String?
+        var bridgeSessionId: String?
     }
 
     static func isRegistryFile(_ name: String) -> Bool {
@@ -46,6 +49,7 @@ struct RegistryEntry {
         status = file.status ?? "idle"
         statusChangedAt = file.statusUpdatedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
         hostSessionID = file.hostSessionId.flatMap { $0.isEmpty ? nil : $0 }
+        remoteSessionID = file.bridgeSessionId.flatMap { $0.isEmpty ? nil : $0 }
         project = Self.project(of: file.cwd ?? "")
         // Without a source nobody can tell; treat it as derived.
         chosenName = (file.nameSource ?? "derived") == "derived" ? nil : ChatTitle.clean(file.name)

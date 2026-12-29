@@ -23,6 +23,10 @@ final class StatusEngine: @unchecked Sendable {
         var title = ChatTitle()
         var chosenName: String?
         var hostSessionID: String?
+        var remoteSessionID: String?
+        var label: ProjectLabel?
+        /// Looks left for the project's name; it is written a moment after the chat starts.
+        var labelTries = 8
         var isTitleSearched = false
         var activity = ClaudeActivity.sleeping
         var lastChange: Date
@@ -206,6 +210,8 @@ final class StatusEngine: @unchecked Sendable {
         session.project = entry.project
         session.chosenName = entry.chosenName
         session.hostSessionID = entry.hostSessionID
+        session.remoteSessionID = entry.remoteSessionID
+        findLabel(for: session)
         if !session.isTitleSearched, let url = transcript(of: entry.identity.sessionID) {
             session.isTitleSearched = true
             session.title.merge(ChatTitle.search(url))
@@ -234,6 +240,17 @@ final class StatusEngine: @unchecked Sendable {
             } else if session.fallback == nil {
                 set(session, .sleeping)
             }
+        }
+    }
+
+    private func findLabel(for session: Session) {
+        guard session.label == nil, session.labelTries > 0,
+              let url = transcript(of: session.entry.sessionID) else { return }
+        session.labelTries -= 1
+        switch ProjectLabel.search(url) {
+        case .found(let label): session.label = label
+        case .none: session.labelTries = 0
+        case .tooEarly: break
         }
     }
 
@@ -286,6 +303,7 @@ final class StatusEngine: @unchecked Sendable {
         session.tail = TranscriptTail(url: url, queue: queue) { [weak self, weak session] in
             guard let self, let session, let tail = session.tail else { return }
             session.title.merge(tail.title)
+            self.findLabel(for: session)
             if session.status == "busy" { self.toolChanged(in: session) }
             self.publishSessions()
         }
@@ -324,8 +342,9 @@ final class StatusEngine: @unchecked Sendable {
             .sorted { ($0.entry.startedAt, $0.entry.pid) < ($1.entry.startedAt, $1.entry.pid) }
             .map {
                 ClaudeSessionInfo(id: $0.entry.sessionID, activity: $0.activity, lastChange: $0.lastChange,
-                                  project: $0.project, title: $0.title.text ?? $0.chosenName,
-                                  hostSessionID: $0.hostSessionID)
+                                  project: $0.label?.name ?? $0.project, title: $0.title.text ?? $0.chosenName,
+                                  hostSessionID: $0.hostSessionID,
+                                  projectID: $0.label?.id, remoteSessionID: $0.remoteSessionID)
             }
         if list != sentSessions {
             sentSessions = list

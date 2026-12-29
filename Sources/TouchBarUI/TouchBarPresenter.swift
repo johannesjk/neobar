@@ -164,7 +164,11 @@ public enum TouchFeedback: Sendable {
 
     private func longPressed() {
         onTouch?(.longPress)
-        onClaude?()
+        // Also while the front app's own keys show: the overview then comes for as long as it is open.
+        _ = bar(for: .home)
+        homeView?.show(chips: chips)
+        homeView?.showOverview(true, animated: presented == .home)
+        refresh()
     }
 
     // MARK: Music
@@ -263,7 +267,7 @@ public enum TouchFeedback: Sendable {
     /// nil: the front app has the space.
     var choice: Bar? {
         if !words.isEmpty || hold != nil { return .suggestions }
-        return homeHidden ? nil : .home
+        return homeHidden && homeView?.isOverviewOpen != true ? nil : .home
     }
 
     /// Presents only when the kind of bar changes; new content goes into the views already on screen.
@@ -341,7 +345,9 @@ public enum TouchFeedback: Sendable {
         view.card.playPause.onPress = { [weak self] in self?.onPlayPause?() }
         view.card.previous.onPress = { [weak self] in self?.onPrevious?() }
         view.card.next.onPress = { [weak self] in self?.onNext?() }
-        view.sessions.onSession = { [weak self] id in self?.onSession?(id) }
+        view.onSession = { [weak self] id in self?.onSession?(id) }
+        view.onApp = { [weak self] in self?.onClaude?() }
+        view.onOverviewClosed = { [weak self] in self?.refresh() }
         view.claude.onAction = { [weak self] id in self?.onClaudeAction?(id) }
         homeView = view
         return view
