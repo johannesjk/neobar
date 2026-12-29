@@ -11,6 +11,9 @@ final class FaceKey: NSView {
     /// Set for keys that can slide. Distances count from where the finger landed.
     var onSlide: ((Slide) -> Void)?
 
+    /// Off, touches go to what is below.
+    var takesTouches = true
+
     private let ground = CAGradientLayer()
     private let picture = CALayer()
     private let light = CALayer()
@@ -58,6 +61,8 @@ final class FaceKey: NSView {
     }
 
     // MARK: Touches
+
+    override func hitTest(_ point: NSPoint) -> NSView? { takesTouches ? super.hitTest(point) : nil }
 
     override func touchesBegan(with event: NSEvent) {
         guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }

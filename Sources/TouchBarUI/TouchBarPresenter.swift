@@ -230,8 +230,18 @@ public enum TouchFeedback: Sendable {
     }
 
     func figureTapped() {
-        // In the large music display the first tap leads back to the usual bar.
-        if let homeView, homeView.isMusicOpen, choice == .home { homeView.showMusic(false) } else { onToggleHome?() }
+        guard choice == .home, let bar = bars[.home] else {
+            onToggleHome?()
+            return
+        }
+        if presented == .home, !bar.isVisible {
+            // Something else took our place: the tap brings the bar back.
+            _ = TBBridge.dismiss(bar)
+            presented = nil
+            refresh()
+        } else if homeView?.goBack() != true {
+            onToggleHome?()
+        }
     }
 
     @objc private func displaySleeps() { displayAsleep = true; refresh() }
@@ -299,8 +309,14 @@ public enum TouchFeedback: Sendable {
         let item = NSCustomTouchBarItem(identifier: id)
         item.view = content
         let bar = NSTouchBar()
-        bar.templateItems = [item]
+        // macOS puts a close box at the left end, which would take the whole bar away. It only leaves
+        // that place to an item for the Escape key, so it gets one without a width.
+        let nothing = NSCustomTouchBarItem(identifier: .init("\(id.rawValue).left"))
+        nothing.view = NSView()
+        nothing.view.widthAnchor.constraint(equalToConstant: 0).isActive = true
+        bar.templateItems = [item, nothing]
         bar.defaultItemIdentifiers = [id]
+        bar.escapeKeyReplacementItemIdentifier = nothing.identifier
         bars[kind] = bar
         return bar
     }

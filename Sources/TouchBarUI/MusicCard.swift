@@ -7,11 +7,12 @@ import Shared
 /// The bars dance for a few seconds when a song starts and then rest, so music costs nothing by itself.
 final class MusicCard: NSView {
     var onOpen: (() -> Void)?
-    var onTouch: (() -> Void)? { didSet { buttons.forEach { $0.onTouch = onTouch } } }
+    /// A tap on the cover of the open card.
+    var onClose: (() -> Void)?
+    var onTouch: (() -> Void)?
     let playPause = PillButton(color: .clear)
     let previous = PillButton(symbol: "backward.fill", label: "Zurück", color: .clear)
     let next = PillButton(symbol: "forward.fill", label: "Weiter", color: .clear)
-    let close = PillButton(symbol: "xmark", label: "Schließen", color: .clear)
     private(set) var isOpen = false
     /// True only while the card is on the bar and the display is awake.
     var isLive = false { didSet { if isLive != oldValue { updateProgress(); scheduleTimer() } } }
@@ -25,10 +26,11 @@ final class MusicCard: NSView {
     private let played = CALayer()
     private var info: NowPlayingInfo?
     private var timer: Timer?
-    private var extras: [PillButton] { [previous, next, close] }
+    private var extras: [PillButton] { [previous, next] }
     private var buttons: [PillButton] { extras + [playPause] }
 
     private static let buttonWidth: CGFloat = 46
+    private static let openButtonWidth: CGFloat = 60
     private static let barWidth: CGFloat = 3
     private static let danceTime: TimeInterval = 5
     private static let rest: [CGFloat] = [8, 14, 10, 16, 7]
@@ -55,13 +57,6 @@ final class MusicCard: NSView {
             bar.cornerRadius = Self.barWidth / 2
             layer?.addSublayer(bar)
         }
-        let click = NSClickGestureRecognizer(target: self, action: #selector(tapped))
-        click.allowedTouchTypes = .direct
-        addGestureRecognizer(click)
-        addGestureRecognizer(TouchSensor { [weak self] in
-            guard let self, !self.buttons.contains(where: \.isHighlighted) else { return }
-            self.onTouch?()
-        })
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
     }
@@ -76,8 +71,53 @@ final class MusicCard: NSView {
         return label
     }
 
-    @objc private func tapped(_ click: NSClickGestureRecognizer) {
-        if !isOpen, click.location(in: self).x < playPause.frame.minX { onOpen?() }
+    // MARK: Touches
+
+    // The card takes every touch itself. A recognizer on the card kept its buttons from being pressed.
+    private var touchID: (any NSObjectProtocol)?
+    private var pressed: Spot?
+
+    enum Spot: Equatable { case button(PillButton), cover, words }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    func spot(at point: NSPoint) -> Spot? {
+        guard bounds.insetBy(dx: -8, dy: -20).contains(point) else { return nil }
+        for button in (isOpen ? [previous, playPause, next] : [playPause]) where point.x >= button.frame.minX && point.x < button.frame.maxX {
+            return .button(button)
+        }
+        return point.x < 44 ? .cover : point.x < playPause.frame.minX ? .words : .button(isOpen ? next : playPause)
+    }
+
+    func press(_ spot: Spot) {
+        switch spot {
+        case .button(let button): button.onPress?()
+        case .cover: isOpen ? onClose?() : onOpen?()
+        case .words: if !isOpen { onOpen?() }
+        }
+    }
+
+    override func touchesBegan(with event: NSEvent) {
+        guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
+        touchID = touch.identity
+        pressed = spot(at: touch.location(in: self))
+        if case .button(let button) = pressed { button.isHighlighted = true }
+        onTouch?()
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        guard let touch = event.touches(matching: .ended, in: self).first(where: { $0.identity.isEqual(touchID) }) else { return }
+        let start = pressed
+        letGo()
+        if let start, spot(at: touch.location(in: self)) == start { press(start) }
+    }
+
+    override func touchesCancelled(with event: NSEvent) { letGo() }
+
+    private func letGo() {
+        if case .button(let button) = pressed { button.isHighlighted = false }
+        touchID = nil
+        pressed = nil
     }
 
     func show(_ new: NowPlayingInfo) {
@@ -108,14 +148,13 @@ final class MusicCard: NSView {
     override func layout() {
         super.layout()
         artwork.frame = NSRect(x: 0, y: 0, width: 30, height: 30)
-        let button = Self.buttonWidth
+        let button = isOpen ? Self.openButtonWidth : Self.buttonWidth
         func slot(_ fromRight: Int) -> NSRect {
             NSRect(x: bounds.width - CGFloat(fromRight) * button, y: 0, width: button, height: 30)
         }
-        playPause.frame = slot(isOpen ? 3 : 1)
-        previous.frame = slot(isOpen ? 4 : 1)
-        next.frame = slot(isOpen ? 2 : 1)
-        close.frame = slot(1)
+        playPause.frame = slot(isOpen ? 2 : 1)
+        previous.frame = slot(isOpen ? 3 : 1)
+        next.frame = slot(1)
         let end = barsX - 6
         words.frame = NSRect(x: 38, y: 0, width: max(0, end - 38), height: 30)
         let single = artist.stringValue.isEmpty
@@ -158,7 +197,7 @@ final class MusicCard: NSView {
             }
             return
         }
-        for (i, view) in [next, previous, close].enumerated() {
+        for (i, view) in [next, previous].enumerated() {
             Motion.fade(view, to: open ? 1 : 0, open ? 0.2 : 0.12, delay: open ? 0.1 + 0.05 * Double(i) : 0)
         }
         Motion.glide(played, "opacity", to: open ? 1 : 0, .ease(open ? 0.35 : 0.15), delay: open ? 0.2 : 0)
@@ -175,7 +214,7 @@ final class MusicCard: NSView {
             Motion.follow(layer, "position.x", by: way, .spring(stiffness: stiffness, damping: 1.76 * stiffness.squareRoot()))
             Motion.follow(layer, "position.x", by: -way, edge)
         }
-        for (i, view) in [next, previous, close].enumerated() {
+        for (i, view) in [next, previous].enumerated() {
             view.layer.map { Motion.grow($0, from: 0.6, .spring(stiffness: 260, damping: 18), delay: 0.1 + 0.05 * Double(i)) }
         }
         if info?.isPlaying == true { dance() }
