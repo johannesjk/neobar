@@ -91,7 +91,7 @@ final class LevelSlider: NSView, FingerFollower {
         let oldFace = face.position.x, oldCover = cover.frame.width, oldTrack = track.opacity
         refresh()
         guard window != nil, !Motion.isReduced else { return }
-        let pace = Motion.Pace.spring(stiffness: 320, damping: 34)
+        let pace = followPace(at: ProcessInfo.processInfo.systemUptime)
         Motion.follow(face, "position.x", by: oldFace - face.position.x, pace)
         // Its right edge stays.
         let more = oldCover - cover.frame.width
@@ -99,6 +99,19 @@ final class LevelSlider: NSView, FingerFollower {
         Motion.follow(cover, "position.x", by: -more / 2, pace)
         Motion.follow(track, "opacity", by: CGFloat(oldTrack - track.opacity), .ease(0.2))
     }
+
+    /// Headphones and keys move a level in coarse steps. Each movement lasts long enough to flow into the next one,
+    /// otherwise the knob would stop at every step; a single step stays quick.
+    func followPace(at now: TimeInterval) -> Motion.Pace {
+        let gap = now - lastFollow
+        lastFollow = now
+        rhythm = gap < 0.45 ? ((rhythm ?? gap) + gap) / 2 : nil
+        let speed = rhythm.map { min(16, max(8, 1.5 / $0)) } ?? 14
+        return .spring(stiffness: speed * speed, damping: 2 * speed)
+    }
+    private var lastFollow: TimeInterval = 0
+    /// The usual time between steps while they come in a row.
+    private var rhythm: Double?
 
     // MARK: Moving, also called for a drag that began on the figure
 
