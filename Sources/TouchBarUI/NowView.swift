@@ -1,0 +1,241 @@
+import AppKit
+import QuartzCore
+import Shared
+
+/// What matters while Claude is not in front: the time and the weather, or the battery once it runs low.
+/// Wakes once a minute for the clock, and only while it can be seen.
+final class NowView: NSView {
+    static let wide: CGFloat = 246
+    static let narrow: CGFloat = 94
+
+    var onTouch: (() -> Void)?
+    var onTap: (() -> Void)?
+    /// Every minute while the view shows.
+    var onMinute: (() -> Void)?
+    var isLive = false {
+        didSet {
+            guard isLive != oldValue else { return }
+            timer?.invalidate()
+            timer = nil
+            if isLive { minute() }
+        }
+    }
+    private(set) var forecast: Forecast?
+    private var battery: LowBattery?
+
+    private let ground = CAGradientLayer()
+    private let icon = WeatherIcon()
+    private let time = NowView.label(18, .semibold, 1)
+    private let date = NowView.label(10.5, .medium, 0.78)
+    private let main = NowView.label(13, .semibold, 1)
+    private let more = NowView.label(11, .medium, 0.82)
+    private let pile = CALayer()
+    private var timer: Timer?
+    private var touchID: (any NSObjectProtocol)?
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.wide, height: 30))
+        allowedTouchTypes = .direct
+        wantsLayer = true
+        layer?.roundCorners(10)
+        layer?.masksToBounds = true
+        ground.startPoint = CGPoint(x: 0, y: 0.5)
+        ground.endPoint = CGPoint(x: 1, y: 0.5)
+        layer?.addSublayer(ground)
+        layer?.addSublayer(icon)
+        pile.contentsScale = 2
+        pile.contentsGravity = .center
+        layer?.addSublayer(pile)
+        time.alignment = .center
+        date.alignment = .center
+        [time, date, main, more].forEach(addSubview)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        showContent()
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private static func label(_ size: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat) -> NSTextField {
+        let label = NSTextField(labelWithString: "")
+        label.font = .monospacedDigitSystemFont(ofSize: size, weight: weight)
+        label.textColor = NSColor(white: 1, alpha: alpha)
+        label.lineBreakMode = .byTruncatingTail
+        return label
+    }
+
+    // MARK: Content
+
+    func show(_ new: Forecast?) {
+        guard new != forecast else { return }
+        let turned = new?.sky != forecast?.sky || new?.isDay != forecast?.isDay
+        forecast = new
+        showContent()
+        if turned { play() }
+    }
+
+    func show(_ new: LowBattery?) {
+        guard new != battery else { return }
+        battery = new
+        showContent()
+    }
+
+    /// A few seconds of life in the little picture.
+    func play() {
+        guard window != nil, !isHidden, battery == nil, forecast != nil, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        icon.play()
+    }
+
+    private func showContent() {
+        let now = Date()
+        time.stringValue = now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Self.german))
+        date.stringValue = now.formatted(.dateTime.weekday(.abbreviated).day().month(.defaultDigits).locale(Self.german))
+        var colors = [CGColor(gray: 0.24, alpha: 1), CGColor(gray: 0.30, alpha: 1)]
+        icon.isHidden = battery != nil || forecast == nil
+        pile.isHidden = !icon.isHidden
+        if let battery {
+            colors = [CGColor(srgbRed: 0.62, green: 0.13, blue: 0.16, alpha: 1), CGColor(srgbRed: 0.86, green: 0.30, blue: 0.22, alpha: 1)]
+            pile.contents = whiteSymbol("battery.25percent", size: 17)
+            main.stringValue = "\(battery.percent) % Akku"
+            more.stringValue = battery.minutesLeft.map { "noch \($0 / 60):\(String(format: "%02d", $0 % 60)) Std." } ?? "bitte laden"
+        } else if let forecast {
+            colors = WeatherFace.colors(forecast.sky, day: forecast.isDay)
+            icon.show(forecast.sky, day: forecast.isDay)
+            main.stringValue = isNarrow ? Self.degrees(forecast.degrees) : "\(Self.degrees(forecast.degrees)) \(WeatherFace.name(forecast.sky))"
+            more.stringValue = Self.outlook(forecast, now: now)
+        } else {
+            pile.contents = whiteSymbol("cloud.sun.fill", size: 16)
+            main.stringValue = "Wetter"
+            more.stringValue = "im Menü Ort wählen"
+        }
+        withoutAnimation { ground.colors = colors }
+        setAccessibilityLabel([time, date, main, more].map(\.stringValue).joined(separator: ", "))
+        needsLayout = true
+    }
+
+    /// Rain that is on its way or about to end, otherwise the day's range.
+    static func outlook(_ forecast: Forecast, now: Date) -> String {
+        func wet(_ hour: WeatherHour) -> Bool { hour.sky.isWet && hour.rainChance >= 45 }
+        let next = forecast.hours.filter { $0.start > now }.prefix(9)
+        func clock(_ hour: WeatherHour) -> String { "\(Calendar.current.component(.hour, from: hour.start)) Uhr" }
+        if forecast.sky.isWet {
+            if let end = next.first(where: { !wet($0) }) { return "trocken ab \(clock(end))" }
+        } else if let start = next.first(where: wet) {
+            return "\(start.sky == .snow ? "Schnee" : "Regen") ab \(clock(start))"
+        }
+        return "\(degrees(forecast.low)) bis \(degrees(forecast.high))"
+    }
+
+    static func degrees(_ value: Double) -> String { "\(Int(value.rounded()))°" }
+    private static let german = Locale(identifier: "de_DE")
+
+    private func minute() {
+        showContent()
+        onMinute?()
+        let next = Calendar.current.nextDate(after: Date(), matching: DateComponents(second: 0), matchingPolicy: .nextTime) ?? Date() + 60
+        let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.minute() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    // MARK: Places
+
+    private var isNarrow: Bool { bounds.width < 200 }
+
+    override func setFrameSize(_ size: NSSize) {
+        let old = isNarrow
+        super.setFrameSize(size)
+        if isNarrow != old { showContent() }
+    }
+
+    override func layout() {
+        super.layout()
+        withoutAnimation {
+            ground.frame = CGRect(x: 0, y: 0, width: Self.wide, height: bounds.height)
+            let x: CGFloat = isNarrow ? 8 : 80
+            icon.frame = CGRect(origin: CGPoint(x: x, y: 0), size: WeatherFace.size)
+            pile.frame = icon.frame
+        }
+        time.isHidden = isNarrow
+        date.isHidden = isNarrow
+        more.isHidden = isNarrow
+        time.frame = NSRect(x: 6, y: 10, width: 68, height: 21)
+        date.frame = NSRect(x: 6, y: 0, width: 68, height: 14)
+        let x: CGFloat = isNarrow ? 46 : 119, width = max(0, bounds.width - x - 6)
+        main.frame = NSRect(x: x, y: isNarrow ? 7 : 13, width: width, height: 17)
+        more.frame = NSRect(x: x, y: 1, width: width, height: 14)
+    }
+
+    // MARK: Touches
+
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    override func touchesBegan(with event: NSEvent) {
+        guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
+        touchID = touch.identity
+        onTouch?()
+        layer.map { Motion.squeeze($0, to: 0.97) }
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        guard let touch = event.touches(matching: .ended, in: self).first(where: { $0.identity.isEqual(touchID) }) else { return }
+        touchID = nil
+        if bounds.insetBy(dx: -8, dy: -20).contains(touch.location(in: self)) { onTap?() }
+    }
+
+    override func touchesCancelled(with event: NSEvent) { touchID = nil }
+}
+
+/// The next hours over the whole bar. A still picture.
+final class HoursView: NSView {
+    private var hours: [WeatherHour] = []
+    private static let least: CGFloat = 68
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// Lies over the keys and keeps touches from them.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    func show(_ forecast: Forecast?, now: Date = Date()) {
+        hours = Array((forecast?.hours ?? []).filter { $0.start > now }.prefix(24))
+        setAccessibilityLabel("Wetter der nächsten Stunden")
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let c = NSGraphicsContext.current?.cgContext, !hours.isEmpty else { return }
+        let count = min(hours.count, max(1, Int(bounds.width / Self.least))), cell = bounds.width / CGFloat(count)
+        for (i, hour) in hours.prefix(count).enumerated() {
+            let place = NSRect(x: CGFloat(i) * cell + 1.5, y: 0, width: cell - 3, height: bounds.height)
+            c.saveGState()
+            NSBezierPath(roundedRect: place, xRadius: 8, yRadius: 8).addClip()
+            NSGradient(colors: WeatherFace.colors(hour.sky, day: hour.isDay).compactMap(NSColor.init(cgColor:)))?.draw(in: place, angle: 0)
+            c.translateBy(x: place.minX + 1, y: 2.5)
+            c.scaleBy(x: 0.82, y: 0.82)
+            c.setLineCap(.round)
+            WeatherFace.draw(c, hour.sky, day: hour.isDay)
+            c.restoreGState()
+            let x = place.minX + 30
+            func text(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, _ ink: NSColor, _ at: NSPoint) -> CGFloat {
+                let text = NSAttributedString(string: s, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight), .foregroundColor: ink])
+                text.draw(at: at)
+                return text.size().width
+            }
+            _ = text("\(Calendar.current.component(.hour, from: hour.start)) Uhr", 10, .medium, NSColor(white: 1, alpha: 0.8), NSPoint(x: x, y: 2))
+            let wide = text(NowView.degrees(hour.degrees), 13, .semibold, .white, NSPoint(x: x, y: 13))
+            if hour.sky.isWet, hour.rainChance >= 20, x + wide + 24 < place.maxX {
+                _ = text("\(hour.rainChance)%", 9, .semibold, NSColor(srgbRed: 0.62, green: 0.87, blue: 1, alpha: 1), NSPoint(x: x + wide + 2, y: 14.5))
+            }
+        }
+    }
+}

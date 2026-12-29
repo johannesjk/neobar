@@ -282,7 +282,7 @@ enum LevelFace {
 
     private static let ink = CGColor(srgbRed: 0.20, green: 0.10, blue: 0.10, alpha: 1)
 
-    private static func sun(_ c: CGContext, _ v: Double) {
+    static func sun(_ c: CGContext, _ v: Double) {
         let radius: CGFloat = 8.5
         // Rays grow, and turn a little as they do.
         c.setStrokeColor(CGColor(srgbRed: 1, green: 0.95, blue: 0.70, alpha: 1))

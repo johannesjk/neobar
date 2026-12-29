@@ -8,6 +8,7 @@ import Shared
 @preconcurrency import SuggestionEngine
 import TextMonitor
 import TouchBarUI
+import Weather
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -19,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let companion = ClaudeCompanion()
     private let actions = ClaudeActions()
     private let notices = ProjectNotices()
+    private let weather = WeatherMonitor()
+    private let battery = BatteryMonitor()
     private var sessions: [ClaudeSessionInfo] = []
     private let queue = DispatchQueue(label: "touchbar.suggestions", qos: .userInteractive)
     private let defaults = UserDefaults.standard
@@ -89,6 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateHome(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         presenter.install()
 
+        weather.onForecast = { [weak self] in self?.presenter.showForecast($0) }
+        presenter.onWeatherSeen = { [weak self] in self?.weather.refreshIfOld() }
+        weather.place = weatherPlace
+        battery.onLow = { [weak self] in self?.presenter.showBattery($0) }
+        battery.start()
+
         music.onChange = { [weak self] info in self?.presenter.showNowPlaying(info) }
         music.onArtwork = { [weak self] image in self?.presenter.setArtwork(image) }
         // Reached only through a tap on a music control.
@@ -148,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         monitor.stop()
         music.stop()
+        battery.stop()
         claudeStatus.stop()
         TrackpadHaptics.shared.release()
         presenter.uninstall()
@@ -161,6 +171,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateHome(app.bundleIdentifier)
     }
 
+    private static let claudeID = "com.anthropic.claudefordesktop"
+
+    // MARK: Weather
+
+    private var weatherPlace: WeatherPlace? {
+        get {
+            guard let name = defaults.string(forKey: "weatherName") else { return nil }
+            return WeatherPlace(name: name, latitude: defaults.double(forKey: "weatherLatitude"), longitude: defaults.double(forKey: "weatherLongitude"))
+        }
+        set {
+            defaults.set(newValue?.name, forKey: "weatherName")
+            defaults.set(newValue?.latitude, forKey: "weatherLatitude")
+            defaults.set(newValue?.longitude, forKey: "weatherLongitude")
+        }
+    }
+
+    @objc private func choosePlace() {
+        let question = NSAlert(), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        question.messageText = "Ort für das Wetter"
+        question.informativeText = "Leer lassen schaltet das Wetter aus. Der Ortsname und grobe Koordinaten gehen an den kostenlosen Dienst Open-Meteo.com, sonst nichts."
+        field.stringValue = weatherPlace?.name ?? ""
+        question.accessoryView = field
+        question.addButton(withTitle: "Speichern")
+        question.addButton(withTitle: "Abbrechen")
+        question.window.initialFirstResponder = field
+        NSApp.activate()
+        guard question.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            weatherPlace = nil
+            weather.place = nil
+            return
+        }
+        Task { [weak self] in
+            let found = try? await WeatherMonitor.find(name)
+            guard let self else { return }
+            guard let found else {
+                let sorry = NSAlert()
+                sorry.messageText = "„\(name)“ wurde nicht gefunden"
+                sorry.informativeText = "Prüfe die Schreibweise und die Internetverbindung."
+                sorry.runModal()
+                return
+            }
+            self.weatherPlace = found
+            self.weather.place = found
+        }
+    }
+
     // MARK: Our bar or the front app's keys
 
     /// Apps in which the user chose the app's own keys.
@@ -171,6 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateHome(_ bundleID: String?) {
         presenter.homeHidden = bundleID.map(ownKeysApps.contains) ?? false
+        presenter.isClaudeInFront = bundleID == Self.claudeID
     }
 
     private func toggleHome() {
@@ -223,7 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openClaude() {
         guard let url = NSWorkspace.shared.urlForApplication(
-            withBundleIdentifier: "com.anthropic.claudefordesktop") else { return }
+            withBundleIdentifier: Self.claudeID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 
@@ -251,6 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, "Apples Tasten ausblenden", #selector(toggleStrip))
                 .state = ControlStripLayout.isCompact ? .on : .off
         }
+        add(menu, "Wetter-Ort: \(weatherPlace?.name ?? "keiner") …", #selector(choosePlace))
         add(menu, "Musiksteuerung erlauben …", #selector(allowMusic))
         menu.addItem(.separator())
         add(menu, "Beenden und Touch Bar zurückgeben", #selector(quit))

@@ -28,6 +28,11 @@ public enum TouchFeedback: Sendable {
     /// Leaves the space to the front app.
     public var homeHidden = false { didSet { if homeHidden != oldValue { refresh() } } }
 
+    /// Without Claude in front, time and weather take the place of the projects.
+    public var isClaudeInFront = true { didSet { if isClaudeInFront != oldValue { homeView?.setClaudeInFront(isClaudeInFront); updateLive() } } }
+    /// Every minute while the weather can be seen.
+    public var onWeatherSeen: (() -> Void)?
+
     /// False when this macOS version lacks a private call the add-on needs. Nothing is shown then.
     public static var isSupported: Bool { TBBridge.isSupported }
     public var isSupported: Bool { Self.isSupported }
@@ -47,6 +52,8 @@ public enum TouchFeedback: Sendable {
     private var usage: ClaudeUsage?
     private var track: NowPlayingInfo?
     private var artwork: ArtworkStyle?
+    private var forecast: Forecast?
+    private var battery: LowBattery?
     /// Player whose icon stands in for missing artwork; nil while real artwork shows.
     private var iconBundleID: String?
     private var companion: NSView?
@@ -162,6 +169,11 @@ public enum TouchFeedback: Sendable {
 
     private func longPressed() {
         onTouch?(.longPress)
+        // The second one leads back to where the first came from.
+        if let homeView, homeView.isOverviewOpen {
+            homeView.showOverview(false)
+            return
+        }
         // Also while the front app's own keys show: the overview then comes for as long as it is open.
         _ = bar(for: .home)
         homeView?.show(chips: chips)
@@ -204,6 +216,25 @@ public enum TouchFeedback: Sendable {
 
     private func applyArtwork() {
         if artwork != nil { refresh() }
+    }
+
+    // MARK: Time and weather
+
+    public func showForecast(_ new: Forecast?) {
+        forecast = new
+        homeView?.show(new)
+    }
+
+    public func showBattery(_ new: LowBattery?) {
+        battery = new
+        homeView?.now.show(new)
+    }
+
+    /// Clock, wave and progress run only while they can be seen.
+    private func updateLive() {
+        let live = presented == .home && !displayAsleep
+        homeView?.card.isLive = live
+        homeView?.now.isLive = live && !isClaudeInFront
     }
 
     // MARK: Claude app
@@ -283,6 +314,7 @@ public enum TouchFeedback: Sendable {
                 // macOS only knows a hard cut, so our bar leaves first and is taken down once it is empty.
                 homeView.closeSlider(animated: false)
                 homeView.card.isLive = false
+                homeView.now.isLive = false
                 homeView.setAway(true, animated: true) { [weak self] in self?.takeDownHome() }
                 return
             }
@@ -297,7 +329,7 @@ public enum TouchFeedback: Sendable {
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }
         }
         if presented == .home { enterHome() }
-        homeView?.card.isLive = presented == .home && !displayAsleep
+        updateLive()
     }
 
     private func takeDownHome() {
@@ -369,6 +401,10 @@ public enum TouchFeedback: Sendable {
         view.onSession = { [weak self] id in self?.onSession?(id) }
         view.onApp = { [weak self] in self?.onClaude?() }
         view.onOverviewClosed = { [weak self] in self?.refresh() }
+        view.now.onMinute = { [weak self] in self?.onWeatherSeen?() }
+        view.setClaudeInFront(isClaudeInFront)
+        view.show(forecast)
+        view.now.show(battery)
         homeView = view
         return view
     }
