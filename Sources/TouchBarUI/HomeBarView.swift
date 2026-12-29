@@ -125,6 +125,9 @@ final class HomeBarView: NSView {
         backdrop.zPosition = -1
         backdrop.isHidden = true
         layer?.addSublayer(backdrop)
+        addGestureRecognizer(FingerWatch { [weak self] in self?.liquid.touch($0) })
+        LiquidStage.themeChanged()
+        _ = liquid
 
         let touched: () -> Void = { [weak self] in
             self?.onTouch?()
@@ -923,6 +926,7 @@ final class HomeBarView: NSView {
             fade.duration = 0.35
             layer?.add(fade, forKey: "theme")
         }
+        LiquidStage.themeChanged()
         dress()
         sliders.values.forEach { $0.restyle() }
         subviews.forEach { $0.dressAll() }
@@ -1165,6 +1169,7 @@ final class HomeBarView: NSView {
 
     /// The colours of everything on the bar, dark and out of focus.
     private let backdrop = CAGradientLayer()
+    private(set) lazy var liquid = LiquidStage(in: self)
     private static let steps = 32
     private var shownColors: [CGColor] = []
 

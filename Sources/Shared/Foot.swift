@@ -19,6 +19,14 @@ public final class Foot: CALayer {
     /// Several colours side by side in place of one.
     public var segments: [CGColor]? { didSet { if segments != oldValue { arrange() } } }
     private let kind: Kind
+    /// Of glass: something else draws the drop now, and only the word on the lens is still shown here.
+    public var isFlowing = false { didSet { if isFlowing != oldValue { grip.removeAnimation(forKey: kCATransition); arrange() } } }
+    /// Lies on another drop instead of beside it.
+    public var isOnTop = false
+    /// Told when a drop of glass changes in any way.
+    nonisolated(unsafe) public static var onChange: (() -> Void)?
+    private var told = Told()
+    private struct Told: Equatable { var size = CGSize.zero, place = CGPoint.zero, reach: CGFloat = 0, inks: [CGColor] = [], isHidden = true, isLens = false }
     private let track = CALayer(), lit = CALayer(), grip = CALayer()
     /// Of glass: the full drop, of which `lit` shows as much as the level says, and a word on the lens.
     private let wet = CALayer(), word = CALayer()
@@ -114,6 +122,8 @@ public final class Foot: CALayer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        defer { tell() }
+        if !Theme.isGlass { (track.opacity, isFlowing) = (1, false) }
         isHidden = Theme.hasTiles || Theme.isDots && kind == .element || kind == .pane && !Theme.isGlass
         guard !isHidden else { return }
         let new = Drawn(theme: Theme.current, size: bounds.size, segments: segments), isNew = new != drawn
@@ -172,6 +182,51 @@ public final class Foot: CALayer {
 
     // MARK: Glass
 
+    private func tell() {
+        guard Theme.isGlass, let onChange = Self.onChange else { return }
+        let new = Told(size: bounds.size, place: position, reach: part, inks: segments ?? [color, end ?? color], isHidden: isHidden, isLens: kind == .slider && !isFolded)
+        guard new != told else { return }
+        told = new
+        onChange()
+    }
+
+    /// A drop at this moment, with everything that moves on its way.
+    public struct Liquid {
+        public var rect: CGRect
+        /// How much of it is there while it comes or goes, and how well it is seen at rest.
+        public var grow: CGFloat, opacity: CGFloat
+        public var inks: [SIMD4<Float>]
+        public var reach: CGFloat
+        public var hasLiquid: Bool, hasSurface: Bool, hasLens: Bool, isSlider: Bool, isOnTop: Bool
+    }
+
+    /// Nil if there is nothing to be seen. `ground` is the layer whose points count.
+    public func liquid(in ground: CALayer) -> Liquid? {
+        guard !isHidden, bounds.width > 1 else { return nil }
+        let there = ground.presentation() ?? ground, glass = track.presentation() ?? track
+        var rect = glass.convert(glass.bounds, to: there), seen: CGFloat = 1, meant: CGFloat = 1
+        var layer: CALayer? = self
+        while let one = layer, one !== ground {
+            guard !one.isHidden else { return nil }
+            let shown = one.presentation() ?? one
+            seen *= CGFloat(shown.opacity)
+            meant *= CGFloat(one.opacity)
+            if one.masksToBounds { rect = rect.intersection(shown.convert(shown.bounds, to: there)) }
+            if let mask = one.mask, !(mask.sublayers?.isEmpty ?? true) || mask.backgroundColor != nil {
+                let cut = mask.presentation() ?? mask
+                rect = rect.intersection(shown.convert(cut.frame, to: there))
+            }
+            layer = one.superlayer
+        }
+        guard layer != nil, seen > 0.01, !rect.isNull, rect.width > 1 else { return nil }
+        let isLens = kind == .slider && !isFolded, hasLevel = kind == .key || kind == .slider
+        let end = grip.isHidden ? (lit.presentation() ?? lit).bounds.width : (grip.presentation() ?? grip).position.x + grip.bounds.width / 2
+        let colors = segments ?? [color, self.end ?? color]
+        return Liquid(rect: rect, grow: meant > 0.01 ? min(1, seen / meant) : seen, opacity: meant > 0.01 ? meant : 1,
+                      inks: colors.prefix(6).map(Glass.shaderInk), reach: glass.convert(CGPoint(x: isFull ? bounds.width + 40 : end, y: 0), to: there).x,
+                      hasLiquid: hasLevel && part > 0 || isFull, hasSurface: !grip.isHidden && !isLens, hasLens: isLens, isSlider: kind == .slider, isOnTop: isOnTop)
+    }
+
     private func pour(_ reach: CGFloat) {
         (contents, mask, backgroundColor) = (nil, nil, nil)
         let size = bounds.size, hasLevel = kind == .key || kind == .slider
@@ -202,13 +257,28 @@ public final class Foot: CALayer {
         grip.position = CGPoint(x: reach - width / 2, y: 0)
         word.isHidden = !isLens
         word.frame = grip.bounds
+        track.opacity = isFlowing ? 0 : 1
+        guard isFlowing else { return }
+        lit.opacity = 0
+        grip.contents = nil
     }
 
     /// The surface becomes the lens, or the lens the surface.
     public func softenGrip() {
+        // The liquid does that by itself.
+        guard !isFlowing else { return }
         let fade = CATransition()
         fade.duration = 0.25
-        grip.add(fade, forKey: "grip")
+        grip.add(fade, forKey: kCATransition)
+    }
+
+    /// The lens itself swells, only its word fades in.
+    public func bringWord() {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.duration = 0.3
+        fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        word.add(fade, forKey: "opacity")
     }
 
     private func showSign() {

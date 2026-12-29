@@ -1,4 +1,5 @@
 import AppKit
+import IOSurface
 import Testing
 import Shared
 @testable import ClaudeCompanion
@@ -64,7 +65,7 @@ import Shared
     /// A bar that was switched looks exactly like one that began in the theme, whatever is open.
     @Test func switchingLeavesNothingBehind() {
         defer { Theme.current = .playful }
-        let states: [(HomeBarView) -> Void] = [{ _ in }, { $0.showMusic(true, animated: false) }, { Self.play($0, cinema: true) },
+        let states: [(HomeBarView) -> Void] = [{ _ in }, { $0.showMusic(true, animated: false) }, { Self.play($0, cinema: true, isPlaying: false) },
                                                { $0.show(Self.buds); $0.showBuds(true, animated: false) }, { $0.showOverview(true, animated: false) }]
         for theme in Theme.allCases { for (i, change) in states.enumerated() {
             func picture(from start: Theme) -> Data? {
@@ -93,6 +94,9 @@ import Shared
                 #expect(bar.layer?.sublayers?.contains { $0 === bar.budsView.layer } == true)
                 return Self.pixels(Self.shot(stage))
             }
+            // A video shows when it ends, so no minute may pass between two pictures.
+            let left = 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+            if left < 3 { RunLoop.main.run(until: Date() + left + 0.1) }
             let fresh = picture(from: theme)
             for start in Theme.allCases where start != theme { #expect(picture(from: start) == fresh, "\(start) to \(theme), state \(i)") }
         } }
@@ -113,6 +117,81 @@ import Shared
             for foot in [slider, key] { foot.place(CGRect(x: 0, y: 0, width: 74, height: 30)); foot.show(0.45) }
             #expect(slider.stand == key.stand)
         }
+    }
+
+    /// The liquid begins and ends exactly as the still glass, so nobody sees them change places.
+    @Test func theLiquidEndsAsTheStillGlass() async throws {
+        defer { Theme.current = .playful }
+        // Without a GPU the still glass is all there is.
+        guard let renderer = LiquidRenderer() else { return }
+        for theme in [Theme.glass, .clear] {
+            Theme.current = theme
+            let ground = CALayer(), feet = [Foot(.element), Foot(.key), Foot(.pane), Foot(.slider)]
+            ground.frame = CGRect(x: 0, y: 0, width: 700, height: 30)
+            for (i, foot) in feet.enumerated() {
+                ground.addSublayer(foot)
+                foot.color = Look.color(i % 2 == 0 ? .brightness : .volume).cgColor
+                foot.show(0.45)
+                foot.place([CGRect(x: 0, y: 0, width: 160, height: 30), CGRect(x: 168, y: 0, width: 74, height: 30), CGRect(x: 250, y: 0, width: 48, height: 30), CGRect(x: 306, y: 0, width: 280, height: 30)][i])
+            }
+            feet[0].segments = [Look.sun.cgColor, Look.violet.cgColor, Look.blue.cgColor]
+            func context() -> CGContext {
+                let c = CGContext(data: nil, width: 1400, height: 60, bitsPerComponent: 8, bytesPerRow: 5600, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+                c.scaleBy(x: 2, y: 2)
+                return c
+            }
+            let still = context()
+            ground.render(in: still)
+            let drops = feet.compactMap { $0.liquid(in: ground) }.map { LiquidStage.still($0, width: 700) }
+            #expect(drops.count == feet.count)
+            let picture = await withCheckedContinuation { done in renderer.draw(drops, points: CGSize(width: 700, height: 30), clear: theme == .clear) { done.resume(returning: UncheckedPicture(surface: $0)) } }.surface
+            IOSurfaceLock(picture, .readOnly, nil)
+            defer { IOSurfaceUnlock(picture, .readOnly, nil) }
+            let row = IOSurfaceGetBytesPerRow(picture), new = IOSurfaceGetBaseAddress(picture).assumingMemoryBound(to: UInt8.self), old = still.data!.assumingMemoryBound(to: UInt8.self)
+            var far = 0, sum = 0
+            for y in 0..<60 { for x in 0..<5600 { let d = abs(Int(new[y * row + x]) - Int(old[y * 5600 + x])); sum += d; if d > 24 { far += 1 } } }
+            // The end of the liquid is a picture laid on top in the one and worked out in the other.
+            #expect(Double(sum) / 336_000 < 0.6, "\(theme)")
+            #expect(far < 900, "\(theme) \(far)")
+        }
+    }
+    private struct UncheckedPicture: @unchecked Sendable { let surface: IOSurfaceRef }
+
+    /// Nothing may run on once the glass has settled, and the still drops are back.
+    @Test func theLiquidComesToRest() async throws {
+        defer { Theme.current = .playful }
+        // Never in the way of whoever works on this Mac.
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        SystemLevel.pretend = .init(levels: [.brightness: 0.6, .volume: 0.45])
+        Theme.current = .glass
+        let bar = HomeBarView()
+        bar.frame = NSRect(x: 0, y: 0, width: 916, height: 30)
+        let window = NSWindow(contentRect: bar.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.contentView = bar
+        Self.fill(bar, isPlaying: false)
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        for _ in 0..<100 where !LiquidStage.isReady { try await Task.sleep(for: .milliseconds(50)) }
+        // Without a GPU, or where movement is reduced, there is nothing to test.
+        guard LiquidStage.isReady else { return }
+        try await Task.sleep(for: .seconds(1))
+        let before = LiquidStage.drawn
+        bar.liquid.touch(700)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(bar.liquid.isFlowing)
+        bar.liquid.touch(nil)
+        Self.key(bar, "Lautstärke")?.onTap?()
+        try await Task.sleep(for: .milliseconds(300))
+        bar.closeSlider()
+        for _ in 0..<80 where bar.liquid.isRunning { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!bar.liquid.isRunning && !bar.liquid.isFlowing)
+        let after = LiquidStage.drawn
+        #expect(after > before)
+        try await Task.sleep(for: .seconds(1))
+        #expect(LiquidStage.drawn == after)
     }
 
     // MARK: Pictures with sample content, for looking at: NEOBAR_PICTURES=folder Scripts/test.sh --filter pictures
@@ -203,8 +282,8 @@ import Shared
                  artwork: ArtworkStyle(image: cover))
     }
 
-    private static func play(_ bar: HomeBarView, cinema: Bool) {
-        bar.show(track: NowPlayingInfo(title: "Beispielvideo", artist: "Beispielkanal", isPlaying: true, bundleID: "example", duration: 1500, elapsed: 640,
+    private static func play(_ bar: HomeBarView, cinema: Bool, isPlaying: Bool = true) {
+        bar.show(track: NowPlayingInfo(title: "Beispielvideo", artist: "Beispielkanal", isPlaying: isPlaying, bundleID: "example", duration: 1500, elapsed: 640,
                                        timestamp: Date(), video: .init(isFullscreen: cinema, captions: true)), artwork: nil)
         bar.showVideo(true, animated: false)
         let picture = ArtworkStyle(image: cover)

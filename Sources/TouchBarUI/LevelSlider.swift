@@ -354,6 +354,7 @@ final class LevelSlider: NSView, FingerFollower {
         if Theme.isGlass {
             rail.come(from: oldRail, edge)
             rail.softenGrip()
+            if LiquidStage.isReady, key == nil { rail.bringWord() }
             Motion.follow(rail, "position.x", by: oldX - rail.position.x, edge)
         }
         let way = faceX - face.position.x

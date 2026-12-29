@@ -35,6 +35,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
         layer?.addSublayer(pane)
         ground.addSublayer(light)
         light.isFull = true
+        light.isOnTop = true
         pane.color = CGColor(gray: 0.45, alpha: 1)
         light.color = Look.rgb(0x4B9BFF).cgColor
         light.end = Look.rgb(0x7A6BFF).cgColor

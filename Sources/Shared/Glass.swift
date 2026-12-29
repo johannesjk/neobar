@@ -17,6 +17,8 @@ public enum Glass {
         let c = (color.components ?? [1, 1]).map(Float.init), rgb = c.count < 3 ? Ink(repeating: c[0]) : Ink(c[0], c[1], c[2])
         return rgb * Float(color.alpha)
     }
+    /// The same for the shader.
+    static func shaderInk(_ color: CGColor) -> SIMD4<Float> { SIMD4(ink(color), 1) }
     private static func smooth(_ a: Float, _ b: Float, _ x: Float) -> Float {
         let t = min(1, max(0, (x - a) / (b - a)))
         return t * t * (3 - 2 * t)

@@ -35,6 +35,7 @@ extension NSView {
     /// The ground of a button. Without tiles only a finger, or something that is switched on, shows.
     static func fill(_ color: NSColor) -> NSColor {
         guard !Theme.hasTiles else { return color }
+        if color == .pillPressed, LiquidStage.isReady { return .clear }
         return color == .pillPressed ? NSColor(white: 1, alpha: 0.16) : [.pill, .infoOnly, .pillStrong].contains(color) ? .clear : color
     }
 

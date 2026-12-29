@@ -120,7 +120,7 @@ final class FaceKey: NSView, FingerFollower, Footed {
 
     /// Two drops of glass part or meet: for a moment something still holds this key and its neighbour together.
     func hold(to color: CGColor, onRight: Bool, parts: Bool, more: CGFloat, _ pace: Motion.Pace) {
-        guard Theme.isGlass, mayMove, let own = foot?.color, let layer else { return }
+        guard Theme.isGlass, !LiquidStage.isReady, mayMove, let own = foot?.color, let layer else { return }
         let gap: CGFloat = 8, neck = CALayer()
         withoutAnimation {
             neck.contentsScale = 2
@@ -156,7 +156,8 @@ final class FaceKey: NSView, FingerFollower, Footed {
         startX = touch.location(in: self).x
         sliding = false
         onTouch?()
-        withoutAnimation { light.opacity = 0.22 }
+        // Liquid glass answers by itself.
+        withoutAnimation { light.opacity = LiquidStage.isReady ? 0 : 0.22 }
         guard onSlide != nil else { return }
         let timer = Timer(timeInterval: Self.holdTime, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.beginSlide() }

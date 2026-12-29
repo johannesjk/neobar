@@ -92,5 +92,6 @@ import Shared
             move.fillMode = .backwards
         }
         layer.add(move, forKey: nil)
+        if Theme.isGlass { LiquidStage.stir() }
     }
 }
