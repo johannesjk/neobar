@@ -4,6 +4,7 @@ import Shared
 /// The buds character, 30 x 30 points at 2x: a round earbud with its ear tip. It shuts its eyes when it keeps the
 /// noise out, looks about when it lets the world in, winks when it decides by itself, and sleeps when nobody wears it.
 @MainActor enum BudFace {
+    static let tint = Look.rgb(0xF0588C)
     static var colors: [CGColor] { Theme.isPlain ? PlainFaces.key : PlainFaces.pair((0.93, 0.30, 0.52), (1, 0.60, 0.55)) }
     /// Behind the chosen noise mode.
     static var choice: [CGColor] { Theme.isPlain ? PlainFaces.track(.volume) : colors }
@@ -13,9 +14,9 @@ import Shared
     private static var drawn: [String: CGImage] = [:]
 
     /// How much the face shrinks to leave room for the ring.
-    static var scaleInRing: CGFloat { Theme.isDots ? 0.65 : 0.82 }
+    static var scaleInRing: CGFloat { Theme.isDots ? 0.65 : Theme.isGlass ? 0.64 : 0.82 }
     /// In the dots theme as high as every sign, and made of lamps.
-    private static var radius: CGFloat { Theme.isDots ? 12.2 : 13.4 }
+    private static var radius: CGFloat { Theme.isDots ? 12.2 : Theme.isGlass ? 10.8 : 13.4 }
 
     /// With a `level` a ring around it shows the battery.
     static func draw(_ mode: BudsState.Mode?, level: Int?, onlyRing: Bool = false) -> CGImage? {

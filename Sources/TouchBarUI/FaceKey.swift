@@ -20,7 +20,12 @@ final class FaceKey: NSView, FingerFollower, Footed {
     private let light = CALayer()
     private let pictureSize: CGSize
     /// The level beside the picture, where the theme shows one.
-    private(set) var foot: Foot?
+    private var gauge: Foot?
+    /// The glass of a key without a level.
+    private let pane = Foot(.pane)
+    var foot: Foot? { gauge ?? pane }
+    /// Of that glass.
+    var tint = NSColor(white: 0.6, alpha: 1) { didSet { pane.color = tint.cgColor } }
     private var level: Double?
     /// Off for a picture as high as the bar.
     var raises = true
@@ -46,7 +51,7 @@ final class FaceKey: NSView, FingerFollower, Footed {
         picture.contentsScale = 2
         light.backgroundColor = .white
         light.opacity = 0
-        [ground, picture, light].forEach { layer?.addSublayer($0) }
+        [ground, pane, picture, light].forEach { layer?.addSublayer($0) }
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(label)
@@ -65,23 +70,27 @@ final class FaceKey: NSView, FingerFollower, Footed {
     func show(_ image: CGImage?) { withoutAnimation { picture.contents = image } }
 
     func show(level new: Double, _ color: NSColor) {
-        if foot == nil {
+        if gauge == nil {
+            pane.removeFromSuperlayer()
             let new = Foot(.key)
             layer?.insertSublayer(new, below: picture)
-            foot = new
+            gauge = new
         }
         if level == nil { needsLayout = true } // The picture makes room.
         level = new
-        foot?.color = color.cgColor
-        foot?.show(new)
+        gauge?.color = color.cgColor
+        gauge?.show(new)
         placeFoot()
     }
 
     private func placeFoot() {
-        withoutAnimation { layer?.masksToBounds = !Theme.isLight }
+        withoutAnimation {
+            layer?.masksToBounds = !Theme.isVivid
+            light.cornerRadius = Look.radius(0)
+        }
         guard let foot, !Theme.hasTiles else { foot?.arrange(); return }
         foot.place(Look.gauge(in: bounds))
-        withoutAnimation { foot.isHidden = !Look.hasGauge(bounds) }
+        withoutAnimation { foot.isHidden = foot.isHidden || !Look.hasGauge(bounds) }
     }
 
     override func layout() {
@@ -107,6 +116,28 @@ final class FaceKey: NSView, FingerFollower, Footed {
         let place = Look.face(in: CGRect(origin: .zero, size: old.size), gauge: level != nil).x
         Motion.follow(picture, "position.x", by: place - picture.position.x, pace)
         if level != nil, Look.hasGauge(bounds), !Look.hasGauge(CGRect(origin: .zero, size: old.size)) { Motion.follow(foot ?? picture, "opacity", by: -1, .ease(0.3), delay: 0.1) }
+    }
+
+    /// Two drops of glass part or meet: for a moment something still holds this key and its neighbour together.
+    func hold(to color: CGColor, onRight: Bool, parts: Bool, more: CGFloat, _ pace: Motion.Pace) {
+        guard Theme.isGlass, mayMove, let own = foot?.color, let layer else { return }
+        let gap: CGFloat = 8, neck = CALayer()
+        withoutAnimation {
+            neck.contentsScale = 2
+            neck.bounds = CGRect(x: 0, y: 0, width: gap + 2 * Glass.neckOverlap, height: 30)
+            neck.position = CGPoint(x: onRight ? bounds.width + gap / 2 : -gap / 2, y: 15)
+            layer.addSublayer(neck)
+        }
+        let tears = onRight ? Glass.necks(own, color, gap: gap) : Glass.necks(color, own, gap: gap)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { neck.removeFromSuperlayer() } }
+        if onRight { Motion.follow(neck, "position.x", by: more, pace) }
+        let film = CAKeyframeAnimation(keyPath: "contents")
+        film.values = parts ? tears : tears.reversed() + tears
+        film.calculationMode = .discrete
+        film.duration = parts ? 0.36 : 0.5
+        neck.add(film, forKey: "tear")
+        CATransaction.commit()
     }
 
     // MARK: Touches
@@ -221,6 +252,7 @@ enum CameraFace {
             return c.makeImage()
         }
         guard !Theme.isPlain else {
+            if Theme.isGlass { c.translateBy(x: 4, y: 3); c.scaleBy(x: 0.8, y: 0.8) }
             PlainFaces.camera(c, open: open)
             return c.makeImage()
         }

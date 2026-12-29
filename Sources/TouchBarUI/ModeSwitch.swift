@@ -18,7 +18,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
     var glides = false
     private var touchID: (any NSObjectProtocol)?
 
-    private let ground = CAGradientLayer(), light = Foot(.element)
+    private let ground = CAGradientLayer(), light = Foot(.element), pane = Foot(.pane)
     private var icons: [CALayer] = [], names: [CATextLayer] = [], nameWidths: [CGFloat] = []
     private let hint = Label(13, .medium, NSColor(white: 1, alpha: 0.6))
 
@@ -32,7 +32,10 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
         ground.endPoint = CGPoint(x: 1, y: 0.5)
         ground.roundCorners(10)
         ground.opacity = 0
+        layer?.addSublayer(pane)
         ground.addSublayer(light)
+        light.isFull = true
+        pane.color = CGColor(gray: 0.45, alpha: 1)
         light.color = Look.rgb(0x4B9BFF).cgColor
         light.end = Look.rgb(0x7A6BFF).cgColor
         layer?.addSublayer(ground)
@@ -77,9 +80,9 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
             ground.colors = BudFace.choice
             ground.mask = nil
             layer?.masksToBounds = !Theme.isLight
-            light.arrange()
-            light.isHidden = !Theme.isLight
-            if Theme.isLight { ground.colors = nil }
+            [light, pane].forEach { $0.arrange() }
+            light.isHidden = !Theme.isVivid
+            if Theme.isVivid { ground.colors = nil }
             if Theme.isDots {
                 // Like every key that is switched on.
                 let on = Look.fill(.pillPressed).cgColor
@@ -106,6 +109,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
 
     override func layout() {
         super.layout()
+        pane.place(bounds)
         hint.frame = NSRect(x: 8, y: 7, width: max(0, bounds.width - 16), height: 16)
         place(animated: glides)
     }
@@ -152,7 +156,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
             withoutAnimation { ground.position.y = rect.midY; ground.bounds.size.height = rect.height }
             // A ground that was not there does not run in from somewhere.
             if ground.opacity == 0 { withoutAnimation { ground.position.x = rect.midX; ground.bounds.size.width = rect.width } }
-            if Theme.isLight {
+            if Theme.isVivid {
                 let more = ground.bounds.width - rect.width
                 light.place(CGRect(origin: .zero, size: rect.size))
                 if moves { light.come(by: more, pace) }

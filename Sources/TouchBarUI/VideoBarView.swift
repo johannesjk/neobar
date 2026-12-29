@@ -28,7 +28,7 @@ final class VideoBarView: NSView, Themed, Footed {
     /// The card's own ground, seen while folded, so that the two can swap unnoticed.
     /// Behind everything in the light theme.
     private let light = Foot(.element)
-    var foot: Foot? { Theme.isLight ? light : nil }
+    var foot: Foot? { Theme.isVivid ? light : nil }
     private let cardGround = CALayer(), cover = CALayer(), mirrored = CALayer()
     private let picture = CALayer()
     private let title = VideoBarView.label(13, .semibold, 1, open: 14.5), detail = VideoBarView.label(11, .regular, 0.74, open: 10.5)
@@ -54,7 +54,8 @@ final class VideoBarView: NSView, Themed, Footed {
     private var asked: Int?
 
     static let rates = [1, 1.25, 1.5, 2]
-    private static var pictureSize: CGSize { Theme.isDots ? CGSize(width: 16 * Dots.pitch, height: Dots.height) : CGSize(width: 53, height: 30) }
+    private static var pictureSize: CGSize { Theme.isDots ? CGSize(width: 16 * Dots.pitch, height: Dots.height) : Theme.isGlass ? CGSize(width: 39, height: 22) : CGSize(width: 53, height: 30) }
+    private static var pictureOrigin: CGPoint { Theme.isDots ? CGPoint(x: 0, y: Dots.foot) : Theme.isGlass ? CGPoint(x: 6, y: 4) : .zero }
     private static let button: CGFloat = 46
     private static let gap: CGFloat = 6
 
@@ -75,7 +76,7 @@ final class VideoBarView: NSView, Themed, Footed {
         mirrored.transform = CATransform3DMakeScale(-1, 1, 1)
         cardGround.addSublayer(mirrored)
         layer?.addSublayer(cardGround)
-        light.isHidden = !Theme.isLight
+        light.isHidden = !Theme.isVivid
         layer?.addSublayer(light)
         picture.contentsGravity = .resizeAspectFill
         picture.masksToBounds = true
@@ -85,7 +86,7 @@ final class VideoBarView: NSView, Themed, Footed {
         left.alignment = .right
         end.alignment = .right
         playPause.addSubview(mark)
-        for button in [back, playPause, forward, captions, speed] { button.onTouch = { [weak self] in self?.onTouch?() } }
+        for button in [back, playPause, forward, captions, speed] { button.onTouch = { [weak self] in self?.onTouch?() }; button.isBare = true }
         playPause.onPress = { [weak self] in self?.toggle() }
         back.onPress = { [weak self] in self?.skip(-10) }
         forward.onPress = { [weak self] in self?.skip(10) }
@@ -177,13 +178,13 @@ final class VideoBarView: NSView, Themed, Footed {
             light.color = Look.glow(color).cgColor
             light.end = Look.next(Look.glow(color), by: 0.1).cgColor
             light.arrange()
-            light.isHidden = !Theme.isLight
+            light.isHidden = !Theme.isVivid
             for layer in [cover, mirrored] { layer.contents = Theme.hasTiles ? cardPicture : nil }
             cardGround.backgroundColor = Theme.hasTiles ? color.cgColor : .black
         }
         let ground = info?.video?.isFullscreen == true || !Theme.hasTiles ? NSColor.black : color.blended(withFraction: 0.45, of: .black) ?? color
         // Black would cut off the light of the key beside it.
-        withoutAnimation { layer?.backgroundColor = Theme.isLight ? nil : ground.cgColor }
+        withoutAnimation { layer?.backgroundColor = Theme.isVivid ? nil : ground.cgColor }
     }
 
     /// Shows at once what a tap will bring; if the player does not follow, its own word counts again.
@@ -457,7 +458,7 @@ final class VideoBarView: NSView, Themed, Footed {
         foot?.place(bounds)
         let height = bounds.height
         if isOpen { openWidth = bounds.width }
-        withoutAnimation { picture.frame = isOpen ? CGRect(origin: CGPoint(x: 0, y: Theme.isDots ? Dots.foot : 0), size: Self.pictureSize) : MusicCard.coverPlace }
+        withoutAnimation { picture.frame = isOpen ? CGRect(origin: Self.pictureOrigin, size: Self.pictureSize) : MusicCard.coverPlace }
         let width: CGFloat = isNarrow ? 40 : Self.button
         var x = openWidth
         for button in [speed, captions, forward, playPause, back] {
@@ -467,7 +468,7 @@ final class VideoBarView: NSView, Themed, Footed {
             button.frame = NSRect(x: x, y: 0, width: width, height: height)
             x -= Self.gap
         }
-        let time: CGFloat = 102, start = Self.pictureSize.width + 8
+        let time: CGFloat = 102, start = Self.pictureOrigin.x + Self.pictureSize.width + 8
         if fits(left) { x -= time }
         left.frame = NSRect(x: x, y: 13 + Look.raise, width: time - 2, height: 16)
         end.frame = NSRect(x: x, y: 1 + Look.raiseLower, width: time - 2, height: 14)

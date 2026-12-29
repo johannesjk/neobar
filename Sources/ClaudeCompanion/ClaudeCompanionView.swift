@@ -328,13 +328,13 @@ import Shared
         figure.frame = CGRect(origin: origin, size: PotFigure.size)
         usage.frame = CGRect(origin: CGPoint(x: origin.x + form.textX(noticed: noticed), y: origin.y), size: form.textSize(noticed: noticed))
         // The light runs out over the end of the bar.
-        foot.place(CGRect(x: origin.x + (Theme.isLight ? 20 : 1), y: 0, width: form.width - 1, height: bounds.height))
+        foot.place(Theme.isGlass ? bounds : CGRect(x: origin.x + (Theme.isLight ? 20 : 1), y: 0, width: form.width - 1, height: bounds.height))
         foot.isHidden = foot.isHidden || form != .main
         CATransaction.commit()
     }
 
     func showFoot(_ face: UsageFace, _ activity: ClaudeActivity) {
-        if Theme.isLight {
+        if Theme.isVivid {
             foot.color = switch activity {
             case .waitingForUser, .finished, .failed: Foot.light(activity)
             case .sleeping: ClaudeMark.clay.copy(alpha: 0.35)!

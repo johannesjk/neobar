@@ -214,7 +214,7 @@ final class LevelSlider: NSView, FingerFollower {
         let distance = touch.location(in: self).x - startX
         if !moved, abs(distance) < 4 { return }
         moved = true
-        drag(distance, span: bounds.width - Self.knob)
+        drag(distance, span: Theme.isGlass ? bounds.width - Foot.start - Glass.lensWidth : bounds.width - Self.knob)
     }
 
     override func touchesEnded(with event: NSEvent) {
@@ -273,6 +273,7 @@ final class LevelSlider: NSView, FingerFollower {
             cover.frame = CGRect(x: x + Self.knob / 2, y: 0, width: max(0, bounds.width - x - Self.knob / 2), height: bounds.height)
             face.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
             face.position = CGPoint(x: folded.map { Look.face(in: $0, gauge: true).x } ?? (Theme.hasTiles ? x : 0) + Self.knob / 2, y: bounds.midY + Look.raise)
+            if Theme.isGlass, folded == nil { face.position.x += 4 }
             let visible = folded ?? bounds
             for layer in [pill, skin] {
                 layer.bounds = CGRect(origin: .zero, size: visible.size)
@@ -280,7 +281,7 @@ final class LevelSlider: NSView, FingerFollower {
             }
             pill.bounds.size.width += Self.reach
             pill.cornerRadius = Look.radius(folded == nil ? 15 : Self.keyRadius)
-            skin.opacity = folded == nil ? 0 : 1
+            skin.opacity = folded == nil || Theme.isGlass ? 0 : 1
             if !Theme.hasTiles { placeScale() }
         }
         shownTick = Int((value * 16).rounded())
@@ -295,17 +296,22 @@ final class LevelSlider: NSView, FingerFollower {
     }
 
     private func placeScale() {
-        scale.opacity = folded == nil ? 1 : 0
+        scale.opacity = folded == nil || Theme.isGlass ? 1 : 0
         let start: CGFloat = 96, shown = muted ? 0 : value
         number.frame = CGRect(x: 38, y: Look.raise, width: 54, height: bounds.height)
+        number.isHidden = Theme.isGlass
         let percent = Int((shown * 100).rounded())
         if percent != shownPercent {
             shownPercent = percent
             number.contents = Look.number(percent)
+            rail.sign = Theme.isGlass ? number.contents as! CGImage? : nil
         }
         let color = Look.color(level).cgColor
         (rail.color, keyRail.color) = (color, color)
         rail.show(shown)
+        rail.isFolded = folded != nil
+        // Of glass, key and slider are one and the same drop.
+        guard !Theme.isGlass else { return rail.place(folded ?? bounds) }
         rail.place(!Theme.isDots ? bounds.insetBy(dx: 2, dy: 0) : CGRect(x: start, y: 0, width: max(0, ((bounds.width - start) / Dots.pitch).rounded(.down) * Dots.pitch), height: bounds.height))
         keyRail.show(shown)
         if let folded {
@@ -323,6 +329,7 @@ final class LevelSlider: NSView, FingerFollower {
     /// While folded the slider looks exactly like its key. `key` is that key's place, nil unfolds.
     func fold(into key: CGRect?, animated: Bool) {
         let target = key ?? bounds, faceX = face.position.x
+        let oldRail = rail.stand, oldX = rail.position.x
         folded = key
         guard animated else {
             for layer in [pill, skin, face] { layer.removeAllAnimations() }
@@ -341,9 +348,14 @@ final class LevelSlider: NSView, FingerFollower {
             Motion.glide(layer, "bounds.size.width", to: target.width + (layer === pill ? Self.reach : 0), edge)
         }
         Motion.glide(pill, "cornerRadius", to: Look.radius(key == nil ? 15 : Self.keyRadius), .ease(0.25))
-        if !Theme.hasTiles { Motion.glide(scale, "opacity", to: key == nil ? 1 : 0, .ease(key == nil ? 0.3 : 0.16), delay: key == nil ? 0.08 : 0) }
-        Motion.glide(skin, "opacity", to: key == nil ? 0 : 1, .ease(key == nil ? 0.24 : 0.3), delay: key == nil ? 0 : 0.1)
+        if !Theme.hasTiles, !Theme.isGlass { Motion.glide(scale, "opacity", to: key == nil ? 1 : 0, .ease(key == nil ? 0.3 : 0.16), delay: key == nil ? 0.08 : 0) }
+        Motion.glide(skin, "opacity", to: key == nil || Theme.isGlass ? 0 : 1, .ease(key == nil ? 0.24 : 0.3), delay: key == nil ? 0 : 0.1)
         place()
+        if Theme.isGlass {
+            rail.come(from: oldRail, edge)
+            rail.softenGrip()
+            Motion.follow(rail, "position.x", by: oldX - rail.position.x, edge)
+        }
         let way = faceX - face.position.x
         Motion.follow(face, "position.x", by: way, friend)
         // It leans into the way and swells a little, more on a long way.
@@ -372,6 +384,8 @@ enum LevelFace {
                 let sign = level == .brightness ? value < 0.3 ? "sun.low" : "sun" : value <= 0 ? "speaker.off" : value < 0.5 ? "speaker.low" : "speaker.high"
                 return Dots.draw(c, Dots.map(sign)!, middle: .zero, color: PlainFaces.white)
             }
+            // Slim, as high as the camera.
+            if Theme.isGlass { c.scaleBy(x: 0.8, y: 0.8) }
             switch level {
             case .brightness: Theme.isPlain ? PlainFaces.sun(c, value) : sun(c, value)
             case .volume: Theme.isPlain ? PlainFaces.speaker(c, value) : VolumeFace.draw(c, value)

@@ -11,13 +11,13 @@ final class SongLine: NSView, Themed {
     private static let wavelength: CGFloat = 26
     private static var height: CGFloat { Theme.isLine ? 2 : 3.2 }
     private static var thickness: CGFloat { Theme.isLine ? 2.5 : 3.5 }
-    private static var handle: CGSize { CGSize(width: 4, height: Theme.isLine ? 13 : 20) }
+    private static var handle: CGSize { Theme.isGlass ? Glass.beadSize : CGSize(width: 4, height: Theme.isLine ? 13 : 20) }
     /// At the foot of the bar or in its middle.
     private var level: CGFloat { Theme.isLine ? 4 : bounds.midY }
     /// Of the played part, in the line theme.
     var tint = CGColor(gray: 1, alpha: 0.95) { didSet { paint() } }
     private func paint() { withoutAnimation { wave.strokeColor = Theme.isLine ? tint : CGColor(gray: 1, alpha: 0.95) } }
-    private static let gap: CGFloat = 5
+    private static var gap: CGFloat { Theme.isGlass ? 1 : 5 }
     /// Seconds per wavelength.
     private static let pace: TimeInterval = 1.7
 
@@ -51,7 +51,6 @@ final class SongLine: NSView, Themed {
         ahead.backgroundColor = NSColor(white: 1, alpha: 0.32).cgColor
         ahead.cornerRadius = Self.thickness / 2
         grip.backgroundColor = .white
-        grip.cornerRadius = Self.handle.width / 2
         [played, ahead].forEach { field.addSublayer($0) }
         [field, grip].forEach { layer?.addSublayer($0) }
         for layer in [relief, floor] {
@@ -81,12 +80,16 @@ final class SongLine: NSView, Themed {
         withoutAnimation {
             wave.lineWidth = Self.thickness
             grip.bounds = CGRect(origin: .zero, size: Self.handle)
+            grip.cornerRadius = Theme.isGlass ? 0 : Self.handle.width / 2
             field.mask = isDots ? lamps : nil
             wave.isHidden = isDots
             played.backgroundColor = isDots ? CGColor(gray: 1, alpha: 0.95) : nil
             ahead.backgroundColor = CGColor(gray: 1, alpha: isDots ? 0.22 : 0.32)
             ahead.cornerRadius = isDots ? 0 : Self.thickness / 2
             grip.opacity = isDots ? 0 : 1
+            grip.contentsScale = 2
+            grip.contents = Theme.isGlass ? Glass.bead : nil
+            grip.backgroundColor = Theme.isGlass ? nil : .white
         }
         paint()
         drawnWidth = 0
@@ -120,9 +123,22 @@ final class SongLine: NSView, Themed {
         relief.add(travel, forKey: "travel")
     }
 
-    /// The relief travels for a moment and stays where it arrives. Only in the dots theme.
+    /// The wave travels for a moment and stays where it arrives.
     func run(for time: TimeInterval) {
-        guard Theme.isDots, !isMoving else { return }
+        guard !isMoving else { return }
+        guard Theme.isDots else {
+            // Whole waves, so it ends as it began.
+            let waves = max(1, (time / Self.pace).rounded())
+            let travel = CABasicAnimation(keyPath: "position.x")
+            travel.byValue = Self.wavelength * waves
+            travel.isAdditive = true
+            travel.fromValue = -Self.wavelength * waves
+            travel.toValue = 0
+            travel.duration = waves * Self.pace
+            travel.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            travel.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
+            return wave.add(travel, forKey: "run")
+        }
         let way = CGFloat(Self.period) * Dots.pitch, start = ((relief.presentation() ?? relief).position.x / Dots.pitch).rounded() * Dots.pitch
         let places = (0...max(1, Int(time * 5))).map { step -> CGFloat in
             let x = (start + CGFloat(step) * Dots.pitch).truncatingRemainder(dividingBy: way)

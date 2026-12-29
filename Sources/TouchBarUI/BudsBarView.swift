@@ -40,6 +40,9 @@ final class BudsBarView: NSView, Themed {
     /// When the way back has come to rest and the key takes over.
     static let restTime: TimeInterval = 0.58
     private static let faceWidth: CGFloat = 38
+    /// The glass of the key, and open that of the batteries.
+    private let pane = Foot(.pane)
+    private var paneWidth: CGFloat { isOpen ? max(0, modes.frame.minX - Self.gap) : bounds.width }
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 656, height: 30))
@@ -52,6 +55,8 @@ final class BudsBarView: NSView, Themed {
         skin.anchorPoint = .zero
         layer?.addSublayer(skin)
         layer?.cornerRadius = Look.radius(10)
+        pane.color = BudFace.tint.cgColor
+        layer?.addSublayer(pane)
         parts.forEach { addSubview($0); $0.alphaValue = 0 }
         // Over everything, it travels between the key and its place.
         for picture in [ring, face] {
@@ -103,6 +108,8 @@ final class BudsBarView: NSView, Themed {
         clip()
         withoutAnimation {
             skin.colors = BudFace.colors
+            pane.color = BudFace.tint.cgColor
+            pane.arrange()
             layer?.cornerRadius = Look.radius(10)
             if !isOpen { face.transform = keyScale }
         }
@@ -160,7 +167,7 @@ final class BudsBarView: NSView, Themed {
 
     /// Takes the new frame as one piece. Open already, it only makes room.
     func fold(open: Bool, to new: NSRect, animated: Bool, pace: Motion.Pace? = nil) {
-        let stays = open && isOpen, old = frame, oldFace = face.position.x, oldSkin = skin.bounds.width
+        let stays = open && isOpen, old = frame, oldFace = face.position.x, oldSkin = skin.bounds.width, oldPane = paneWidth
         let alphas = parts.map(\.alphaValue), frames = parts.map(\.frame)
         if !open { dropTouches() }
         isOpen = open
@@ -198,6 +205,7 @@ final class BudsBarView: NSView, Themed {
         guard !Motion.isReduced else { return }
         let pace = pace ?? Self.pace(opens: open)
         Motion.slide(self, from: old, pace)
+        pane.come(by: oldPane - paneWidth, pace)
         Motion.follow(skin, "bounds.size.width", by: oldSkin - skin.bounds.width, pace)
         for picture in [face, ring] { Motion.follow(picture, "position.x", by: oldFace - face.position.x, pace) }
         if stays {
@@ -228,6 +236,7 @@ final class BudsBarView: NSView, Themed {
         let right = openWidth - (fits(panel) ? 44 + Self.gap : 0)
         panel.frame = NSRect(x: openWidth - 44, y: 0, width: 44, height: height)
         modes.frame = NSRect(x: x, y: 0, width: max(0, right - x), height: height)
+        pane.place(CGRect(x: 0, y: 0, width: paneWidth, height: height))
         withoutAnimation {
             for view in parts {
                 let alpha: CGFloat = isOpen && fits(view) ? 1 : 0

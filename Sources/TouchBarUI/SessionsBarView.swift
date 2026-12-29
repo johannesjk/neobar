@@ -158,7 +158,7 @@ final class SessionsBarView: NSView, Themed {
         let opens = slot.chip.session.canOpen
         slot.face.show(slot.chip)
         // Chips are as wide as their words.
-        if Theme.isDots { needsLayout = true; superview?.needsLayout = true }
+        if Theme.isCompact { needsLayout = true; superview?.needsLayout = true }
         slot.button.isEnabled = opens && !slot.gone
         slot.button.fillColor = opens ? .pill : .infoOnly
         slot.button.alphaValue = slot.gone ? 0.35 : isForProjects && slot.chip.session.activity == .sleeping ? 0.6 : 1
@@ -169,6 +169,8 @@ final class SessionsBarView: NSView, Themed {
     func themeChanged() {
         slots.forEach(show)
         countHidden(known)
+        // Chips are as wide as their words in some themes only.
+        needsLayout = true
     }
 
     private func countHidden(_ chips: [ClaudeSessionChip]) {
@@ -213,15 +215,18 @@ final class SessionsBarView: NSView, Themed {
         }
     }
 
+    /// Among glass the overview has all the room for its chats.
+    private var isCompact: Bool { Theme.isDots || Theme.isGlass && isForProjects }
+
     private func slotPlaces() -> [(x: CGFloat, width: CGFloat)] {
         let width = chipWidth
         var x: CGFloat = 0
         return slots.enumerated().map { i, slot in
             var own = (width * weight(slot)).rounded(.down)
             if !fills { own = min(Self.widest * 1.2, own) }
-            if Theme.isDots { own = min(own, slot.face.wish) }
+            if isCompact { own = min(own, slot.face.wish) }
             // The last one takes what rounding left.
-            if !Theme.isDots, i == slots.count - 1, room - x - own > 0, room - x - own < CGFloat(2 * slots.count + 2) { own = room - x }
+            if !isCompact, i == slots.count - 1, room - x - own > 0, room - x - own < CGFloat(2 * slots.count + 2) { own = room - x }
             defer { x += own + Self.gap }
             return (x, own)
         }
@@ -274,7 +279,7 @@ final class SessionChipFace: NSView {
         foot.arrange()
         superview?.layer?.masksToBounds = !Theme.isLight
         let calls = session.activity == .waitingForUser || session.activity == .failed
-        title.textColor = Theme.hasTiles ? .white : Theme.isLight ? NSColor(white: 0.82, alpha: 1) : calls ? Look.color(session.activity) : NSColor(white: 0.6, alpha: 1)
+        title.textColor = Theme.hasTiles ? .white : Theme.isVivid ? NSColor(white: 0.82, alpha: 1) : calls ? Look.color(session.activity) : NSColor(white: 0.6, alpha: 1)
         let name = session.project.isEmpty ? "Claude" : session.project
         if project.stringValue != name { project.stringValue = name }
         let named = session.title.flatMap { $0.contains { !$0.isWhitespace } ? $0 : nil }
@@ -289,22 +294,22 @@ final class SessionChipFace: NSView {
 
     private var markWidth: CGFloat { (mark.contents as! CGImage?).map { CGFloat($0.width) / 2 } ?? 0 }
     /// What it needs in the dots theme for all it has to say.
-    var wish: CGFloat { 11 + markWidth + max(project.intrinsicContentSize.width, title.stringValue.isEmpty ? 0 : title.intrinsicContentSize.width).rounded(.up) + 10 }
+    var wish: CGFloat { 11 + (Theme.isGlass ? 14 : 0) + markWidth + max(project.intrinsicContentSize.width, title.stringValue.isEmpty ? 0 : title.intrinsicContentSize.width).rounded(.up) + 10 }
 
     override func layout() {
         super.layout()
         withoutAnimation {
             edge.frame = CGRect(x: 0, y: 0, width: 4, height: bounds.height)
-            mark.frame = CGRect(x: 8, y: 0, width: 16, height: bounds.height)
+            mark.frame = CGRect(x: 8 + Look.indent / 2, y: 0, width: 16, height: bounds.height)
         }
-        foot.place(bounds.insetBy(dx: Theme.isLight ? 0 : 6, dy: 0))
-        var x: CGFloat = 26
+        foot.place(bounds.insetBy(dx: Theme.isVivid ? 0 : 6, dy: 0))
+        var x: CGFloat = 26 + Look.indent
         if Theme.isDots {
             withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: markWidth, height: bounds.height) }
             x = 4 + markWidth + 7
         }
         if Theme.hasFoot { x = Theme.isLight ? 8 : 4 }
-        let width = max(0, bounds.width - x - 4)
+        let width = max(0, bounds.width - x - 4 - Look.indent)
         if title.stringValue.isEmpty {
             project.frame = NSRect(x: x, y: ((bounds.height - 15) / 2).rounded() + Look.raise, width: width, height: 17)
         } else {

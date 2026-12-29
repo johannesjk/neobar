@@ -9,21 +9,21 @@ import Shared
     static func draw(_ p: Pose, initials: String?, tint: CGColor?, in c: CGContext) {
         c.saveGState()
         defer { c.restoreGState() }
-        c.translateBy(x: (Theme.hasFoot ? 12.5 : 14.5) + p.shift, y: 15 + p.lift + (Theme.hasFoot ? 2 : 0))
+        c.translateBy(x: (Theme.hasFoot ? 12.5 : Theme.isGlass ? 13.5 : 14.5) + p.shift, y: 15 + p.lift + (Theme.hasFoot ? 2 : 0))
         if let initials {
             let line = UsageGauge.condensed(initials, 17, .bold, tint ?? Ink.white)
             line.draw(c, x: -line.width / 2, middle: 0)
         } else {
             c.saveGState()
             c.rotate(by: p.spin * .pi / 180)
-            ClaudeMark.draw(c, size: (Theme.hasFoot ? 21 : 26) * p.grow, color: Ink.mix(Theme.isLight ? Ink.white : ClaudeMark.clay, Ink.ash, p.dim))
+            ClaudeMark.draw(c, size: (Theme.hasFoot ? 21 : Theme.isGlass ? 19 : 26) * p.grow, color: Ink.mix(Theme.isLight ? Ink.white : ClaudeMark.clay, Ink.ash, p.dim))
             c.restoreGState()
         }
         if p.sign != .none, p.badge > 0.05 { sign(p.sign, p.badge, c) }
     }
 
     private static func sign(_ sign: Sign, _ scale: CGFloat, _ c: CGContext) {
-        if Theme.hasFoot {
+        if Theme.hasFoot || Theme.isGlass {
             // A small light at the upper right.
             let r = 2.7 * scale
             c.setFillColor(sign == .alert ? Ink.amber : sign == .done ? Ink.green : sign == .failed ? Ink.red : Ink.white)

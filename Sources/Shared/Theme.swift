@@ -7,6 +7,8 @@ public enum Theme: String, CaseIterable, Sendable {
     case dots      // lamps on black, see `Dots`
     case line      // words on black, and one glowing line below that carries every value, see `Foot`
     case light     // white on black, and coloured light that rises from the foot of the bar, see `Foot`
+    case glass     // drops of coloured glass over a dark run of the same colours, see `Glass`
+    case clear     // drops of clear glass on black, coloured only along their edges
 
     /// Read while drawing, on the main thread. After a change the views have to be told, see `themeChanged`.
     nonisolated(unsafe) public static var current = Theme.playful
@@ -17,6 +19,12 @@ public enum Theme: String, CaseIterable, Sendable {
     public static var isDots: Bool { current == .dots }
     public static var isLine: Bool { current == .line }
     public static var isLight: Bool { current == .light }
+    public static var isGlass: Bool { current == .glass || current == .clear }
+    public static var isClear: Bool { current == .clear }
+    /// Strong colours that light or glass can carry.
+    public static var isVivid: Bool { isLight || isGlass }
+    /// Elements are as wide as what they say; the song's line or the limits take the rest.
+    public static var isCompact: Bool { isDots || isGlass }
     /// Something at the foot of each element, with the rest a little higher.
     public static var hasFoot: Bool { isLine || isLight }
 
@@ -27,6 +35,8 @@ public enum Theme: String, CaseIterable, Sendable {
         case .dots: "Punkte"
         case .line: "Linie"
         case .light: "Licht"
+        case .glass: "Farbiges Glas"
+        case .clear: "Klares Glas"
         }
     }
 }

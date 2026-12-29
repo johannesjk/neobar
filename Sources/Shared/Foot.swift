@@ -3,9 +3,14 @@ import QuartzCore
 /// What stands in for a tile in the themes without them: it belongs to one element, lies at its foot and tells its
 /// state or its level. Thin and glowing in the line theme, a field of lamps in
 /// the dots theme, and in the light theme a glow that reaches a little beyond the element, into that of the next.
+/// In the glass themes it is the whole drop the element lies in, with its level as a liquid.
 /// It is made of pictures that stretch, so a change of width or level draws nothing anew.
 public final class Foot: CALayer {
-    public enum Kind { case element, key, slider }
+    public enum Kind {
+        case element, key, slider
+        /// Only there in the glass themes.
+        case pane
+    }
 
     public private(set) var part: CGFloat = 1
     public var color = CGColor(gray: 1, alpha: 1) { didSet { if color != oldValue { turn(); arrange() } } }
@@ -15,6 +20,15 @@ public final class Foot: CALayer {
     public var segments: [CGColor]? { didSet { if segments != oldValue { arrange() } } }
     private let kind: Kind
     private let track = CALayer(), lit = CALayer(), grip = CALayer()
+    /// Of glass: the full drop, of which `lit` shows as much as the level says, and a word on the lens.
+    private let wet = CALayer(), word = CALayer()
+    /// Of glass: something that is switched on is full.
+    public var isFull = false { didSet { if isFull != oldValue { arrange() } } }
+    /// Of glass: a slider that still looks like its key.
+    public var isFolded = false { didSet { if isFolded != oldValue { arrange() } } }
+    /// Where the way of a glass slider begins; before it is the place of the face.
+    public static let start: CGFloat = 34
+    public var sign: CGImage? { didSet { showSign() } }
     /// What the present pictures were made for.
     private var drawn = Drawn()
     private struct Drawn: Equatable { var theme: Theme?, size = CGSize.zero, segments: [CGColor]? }
@@ -28,6 +42,13 @@ public final class Foot: CALayer {
             layer.contentsScale = 2
             addSublayer(layer)
         }
+        wet.anchorPoint = .zero
+        wet.contentsScale = 2
+        wet.contentsCenter = Glass.center
+        lit.addSublayer(wet)
+        word.contentsScale = 2
+        word.contentsGravity = .center
+        grip.addSublayer(word)
         track.backgroundColor = CGColor(gray: 1, alpha: 0.17)
         grip.backgroundColor = .white
         grip.cornerRadius = 1.5
@@ -61,13 +82,28 @@ public final class Foot: CALayer {
             let old = Self.spill(width), new = Self.spill(bounds.width)
             return [(lit, "bounds.size.width", width + 2 * old - bounds.width - 2 * new), (lit, "position.x", new - old)]
         }
+        if Theme.isGlass {
+            let by = reach(width, old) - reach(bounds.width, part), more = width - bounds.width
+            return [(track, "bounds.size.width", more), (wet, "bounds.size.width", more), (lit, "bounds.size.width", by), (grip, "position.x", by)]
+        }
         guard Theme.hasFoot else { return [(lit, "bounds.size.width", reach(width, old) - reach(bounds.width, part))] }
         let by = reach(width, old) - reach(bounds.width, part)
         return [(track, "bounds.size.width", width - bounds.width), (lit, "bounds.size.width", by), (grip, "position.x", by)]
     }
 
+    /// Everything the parts of a glass drop stand on, to come from it after a change.
+    public var stand: (width: CGFloat, reach: CGFloat) { (bounds.width, reach(bounds.width, part)) }
+    public func offsets(from old: (width: CGFloat, reach: CGFloat)) -> [(layer: CALayer, path: String, by: CGFloat)] {
+        let by = old.reach - stand.reach, more = old.width - bounds.width
+        return [(track, "bounds.size.width", more), (wet, "bounds.size.width", more), (lit, "bounds.size.width", by), (grip, "position.x", by)]
+    }
+
     private func reach(_ width: CGFloat, _ part: CGFloat) -> CGFloat {
-        Theme.isDots ? (width * part / Dots.pitch).rounded() * Dots.pitch : (width * part * 2).rounded() / 2
+        if Theme.isGlass, kind == .slider, !isFolded {
+            let half = Glass.lensWidth / 2
+            return ((Self.start + half + max(0, width - Self.start - 2 * half) * part) * 2).rounded() / 2
+        }
+        return Theme.isDots ? (width * part / Dots.pitch).rounded() * Dots.pitch : (width * part * 2).rounded() / 2
     }
 
     // MARK: Looks
@@ -78,11 +114,17 @@ public final class Foot: CALayer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        isHidden = Theme.hasTiles || Theme.isDots && kind == .element
+        isHidden = Theme.hasTiles || Theme.isDots && kind == .element || kind == .pane && !Theme.isGlass
         guard !isHidden else { return }
         let new = Drawn(theme: Theme.current, size: bounds.size, segments: segments), isNew = new != drawn
         drawn = new
         let reach = reach(bounds.width, part)
+        for layer in [wet, word] { layer.isHidden = !Theme.isGlass }
+        lit.masksToBounds = Theme.isGlass
+        track.contents = nil
+        track.backgroundColor = Theme.isGlass ? nil : CGColor(gray: 1, alpha: 0.17)
+        grip.opacity = 1
+        if Theme.isGlass { return pour(reach) }
         if Theme.isDots {
             contents = nil
             [track, grip].forEach { $0.isHidden = true }
@@ -126,6 +168,54 @@ public final class Foot: CALayer {
         grip.bounds = CGRect(x: 0, y: 0, width: 4, height: 15)
         grip.cornerRadius = 2
         grip.position = CGPoint(x: min(max(0, reach - 2), bounds.width - 4), y: 0)
+    }
+
+    // MARK: Glass
+
+    private func pour(_ reach: CGFloat) {
+        (contents, mask, backgroundColor) = (nil, nil, nil)
+        let size = bounds.size, hasLevel = kind == .key || kind == .slider
+        track.isHidden = false
+        track.contents = Glass.pane(segments ?? [color, end ?? color])
+        track.contentsCenter = Glass.center
+        track.cornerRadius = 0
+        track.position = .zero
+        track.bounds = CGRect(origin: .zero, size: size)
+        lit.isHidden = !(hasLevel && part > 0 || isFull)
+        lit.contents = nil
+        lit.backgroundColor = nil
+        lit.opacity = 1
+        lit.position = .zero
+        wet.contents = lit.isHidden ? nil : Glass.full(color)
+        wet.position = .zero
+        wet.bounds = CGRect(origin: .zero, size: size)
+        let isLens = kind == .slider && !isFolded
+        // In a round end the surface would stick out.
+        let hasSurface = !isLens && !lit.isHidden && !isFull && reach > 9 && reach < size.width - 9
+        lit.bounds = CGRect(x: 0, y: 0, width: isFull ? size.width : isLens || !hasSurface ? reach : reach - 2, height: size.height)
+        grip.isHidden = !isLens && !hasSurface
+        grip.backgroundColor = nil
+        grip.cornerRadius = 0
+        let width = isLens ? Glass.lensWidth : Glass.surfaceWidth
+        grip.contents = grip.isHidden ? nil : isLens ? Glass.lens(color) : Glass.surface(color)
+        grip.bounds = CGRect(x: 0, y: 0, width: width, height: 30)
+        grip.position = CGPoint(x: reach - width / 2, y: 0)
+        word.isHidden = !isLens
+        word.frame = grip.bounds
+    }
+
+    /// The surface becomes the lens, or the lens the surface.
+    public func softenGrip() {
+        let fade = CATransition()
+        fade.duration = 0.25
+        grip.add(fade, forKey: "grip")
+    }
+
+    private func showSign() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        word.contents = sign
+        CATransaction.commit()
     }
 
     // MARK: Light

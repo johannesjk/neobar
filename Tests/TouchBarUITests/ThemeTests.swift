@@ -71,6 +71,14 @@ import Shared
                 Theme.current = start
                 let bar = HomeBarView()
                 bar.frame = NSRect(x: 0, y: 0, width: 916, height: 30)
+                // Only in a window do the layers of the views hang together.
+                let window = NSWindow(contentRect: bar.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: .darkAqua)
+                let stage = NSView(frame: bar.frame)
+                stage.wantsLayer = true
+                window.contentView = stage
+                stage.addSubview(bar)
                 Self.fill(bar, isPlaying: false)
                 bar.layoutSubtreeIfNeeded()
                 change(bar)
@@ -79,12 +87,32 @@ import Shared
                 if start != theme { bar.themeChanged() }
                 bar.needsLayout = true
                 bar.layoutSubtreeIfNeeded()
-                bar.displayIfNeeded()
-                return Self.pixels(Self.shot(bar))
+                window.displayIfNeeded()
+                // The views put their layers in place in the next turn of the run loop.
+                RunLoop.main.run(until: Date() + 0.02)
+                #expect(bar.layer?.sublayers?.contains { $0 === bar.budsView.layer } == true)
+                return Self.pixels(Self.shot(stage))
             }
             let fresh = picture(from: theme)
             for start in Theme.allCases where start != theme { #expect(picture(from: start) == fresh, "\(start) to \(theme), state \(i)") }
         } }
+    }
+
+    /// The lens stays inside its drop, and at rest key and slider are the same drop.
+    @Test func theLensStaysInTheGlass() {
+        defer { Theme.current = .playful }
+        for theme in [Theme.glass, .clear] {
+            Theme.current = theme
+            let slider = Foot(.slider), key = Foot(.key), half = Glass.lensWidth / 2
+            slider.place(CGRect(x: 0, y: 0, width: 280, height: 30))
+            slider.show(0)
+            #expect(slider.stand.reach - half >= Foot.start)
+            slider.show(1)
+            #expect(slider.stand.reach + half <= 280)
+            slider.isFolded = true
+            for foot in [slider, key] { foot.place(CGRect(x: 0, y: 0, width: 74, height: 30)); foot.show(0.45) }
+            #expect(slider.stand == key.stand)
+        }
     }
 
     // MARK: Pictures with sample content, for looking at: NEOBAR_PICTURES=folder Scripts/test.sh --filter pictures

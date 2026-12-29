@@ -8,7 +8,7 @@ import Shared
 final class NowView: NSView, FingerFollower, Themed, Footed {
     /// The next hours in colours, an appointment or the battery.
     let foot: Foot? = Foot(.element)
-    static var wide: CGFloat { Theme.isDots ? 272 : Theme.hasFoot ? 266 : 246 }
+    static var wide: CGFloat { Theme.isDots ? 272 : Theme.hasFoot ? 266 : Theme.isGlass ? 256 : 246 }
     static let narrow: CGFloat = 94
 
     var onTouch: (() -> Void)?
@@ -220,19 +220,19 @@ final class NowView: NSView, FingerFollower, Themed, Footed {
         super.layout()
         withoutAnimation {
             ground.frame = CGRect(x: 0, y: 0, width: max(Self.wide, bounds.width), height: bounds.height)
-            foot?.place(bounds.insetBy(dx: Theme.isLight ? 0 : 6, dy: 0))
-            let x: CGFloat = isNarrow ? 8 : Theme.isDots ? 88 : 80
+            foot?.place(bounds.insetBy(dx: Theme.isVivid ? 0 : 6, dy: 0))
+            let x: CGFloat = isNarrow ? 8 : Theme.isDots ? 88 : 80 + Look.indent
             lamps.frame = CGRect(x: 0, y: 0, width: 80, height: bounds.height)
             lamps.isHidden = isNarrow
             icon.frame = CGRect(origin: CGPoint(x: x, y: Look.raise), size: WeatherFace.size)
             pile.frame = icon.frame
         }
         time.isHidden = isNarrow || Theme.isDots
-        date.isHidden = time.isHidden || Theme.hasFoot
+        date.isHidden = time.isHidden || Theme.hasFoot || Theme.isGlass
         more.isHidden = isNarrow
-        time.frame = Theme.hasFoot ? NSRect(x: 2, y: 3, width: 76, height: 28) : NSRect(x: 6, y: 10, width: 68, height: 21)
+        time.frame = Theme.hasFoot ? NSRect(x: 2, y: 3, width: 76, height: 28) : Theme.isGlass ? NSRect(x: 11, y: 4, width: 68, height: 22) : NSRect(x: 6, y: 10, width: 68, height: 21)
         date.frame = NSRect(x: 6, y: 0, width: 68, height: 14)
-        let x: CGFloat = isNarrow ? 46 : Theme.isDots ? 129 : 119, width = max(0, bounds.width - x - 6)
+        let x: CGFloat = isNarrow ? 46 : Theme.isDots ? 129 : 119 + Look.indent, width = max(0, bounds.width - x - 6 - Look.indent)
         main.frame = NSRect(x: x, y: (isNarrow ? 7 : 13 + Look.spread) + Look.raise, width: width, height: 17)
         more.frame = NSRect(x: x, y: 1 - Look.spread + Look.raiseLower, width: width, height: 14)
     }
@@ -262,7 +262,7 @@ final class NowView: NSView, FingerFollower, Themed, Footed {
 /// The next hours over the whole bar. A still picture.
 final class HoursView: NSView, Themed {
     private var hours: [WeatherHour] = []
-    private static var least: CGFloat { Theme.isDots ? 80 : 68 }
+    private static var least: CGFloat { Theme.isDots ? 80 : Theme.isGlass ? 74 : 68 }
 
     init() {
         super.init(frame: .zero)
@@ -292,15 +292,16 @@ final class HoursView: NSView, Themed {
             c.saveGState()
             if Theme.isLight { Foot.glow(c, CGRect(x: place.minX - 8, y: 0, width: place.width + 16, height: 30), Look.color(hour.sky, day: hour.isDay).cgColor) }
             if Theme.isLine { Foot.stroke(c, CGRect(x: place.minX + 1, y: 0.5, width: place.width - 3, height: 2), Look.color(hour.sky, day: hour.isDay).cgColor) }
+            if Theme.isGlass { Glass.draw(c, place, Look.color(hour.sky, day: hour.isDay).cgColor) }
             NSBezierPath(roundedRect: place, xRadius: 8, yRadius: 8).addClip()
             NSGradient(colors: WeatherFace.colors(hour.sky, day: hour.isDay).compactMap(NSColor.init(cgColor:)))?.draw(in: place, angle: 0)
-            c.translateBy(x: place.minX + 1, y: Theme.isDots ? 0 : 2.5 + Look.raise)
+            c.translateBy(x: place.minX + (Theme.isGlass ? 4 : 1), y: Theme.isDots ? 0 : 2.5 + Look.raise)
             let scale = Theme.isDots ? 1 : 0.82
             c.scaleBy(x: scale, y: scale)
             c.setLineCap(.round)
             WeatherFace.draw(c, hour.sky, day: hour.isDay)
             c.restoreGState()
-            let x = place.minX + (Theme.isDots ? 38 : 30)
+            let x = place.minX + (Theme.isDots ? 38 : Theme.isGlass ? 33 : 30)
             func text(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, _ ink: NSColor, _ at: NSPoint) -> CGFloat {
                 let text = NSAttributedString(string: s, attributes: [.font: Look.font(size, weight, digits: true), .foregroundColor: ink])
                 text.draw(at: at)

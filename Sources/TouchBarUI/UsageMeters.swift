@@ -77,7 +77,7 @@ final class UsageMetersView: NSView, Themed {
                 .font: Look.font(size, weight, digits: true),
                 .foregroundColor: ink.withAlphaComponent(alpha)])
         }
-        let grey = NSColor(white: 0.68, alpha: 1)
+        let grey = NSColor(white: Theme.isGlass ? 0.84 : 0.68, alpha: 1)
         if Theme.hasFoot, let c = NSGraphicsContext.current?.cgContext {
             let line = CGRect(x: x - 2, y: 0.5, width: wide + 2, height: 2)
             if Theme.isLine { Foot.stroke(c, line, CGColor(gray: 1, alpha: 0.17 * alpha), glows: false) }

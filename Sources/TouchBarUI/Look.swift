@@ -39,7 +39,10 @@ extension NSView {
     }
 
     /// What is cut off at the ends of a tile; without one nothing may be.
-    static func radius(_ tile: CGFloat) -> CGFloat { Theme.hasTiles ? tile : 0 }
+    static func radius(_ tile: CGFloat) -> CGFloat { Theme.hasTiles ? tile : Theme.isGlass ? 15 : 0 }
+
+    /// The round ends of glass need a little room.
+    static var indent: CGFloat { Theme.isGlass ? 5 : 0 }
 
     static func font(_ size: CGFloat, _ weight: NSFont.Weight, digits: Bool = false) -> NSFont {
         if Theme.isDots { return .monospacedSystemFont(ofSize: size * 0.95, weight: weight) }
@@ -48,7 +51,7 @@ extension NSView {
 
     /// The colour of a state where there is no tile to carry it.
     static func color(_ activity: ClaudeActivity) -> NSColor {
-        if Theme.isLight {
+        if Theme.isVivid {
             return NSColor(cgColor: Foot.light(activity)) ?? .white
         }
         return switch activity {
@@ -60,10 +63,10 @@ extension NSView {
         }
     }
 
-    static func color(_ level: SystemLevel) -> NSColor { level == .brightness ? Theme.isLight ? rgb(0xFFB347) : sun : Theme.isLight ? rgb(0x4B9BFF) : blue }
+    static func color(_ level: SystemLevel) -> NSColor { level == .brightness ? Theme.isVivid ? rgb(0xFFB347) : sun : Theme.isVivid ? rgb(0x4B9BFF) : blue }
 
     static func color(_ sky: Sky, day: Bool) -> NSColor {
-        if Theme.isLight {
+        if Theme.isVivid {
             if sky.isWet { return rgb(0x3F6BFF) }
             return !day ? rgb(0x7A5BFF) : [.clear, .fair].contains(sky) ? rgb(0x39B5FF) : rgb(0x7C93B8)
         }
@@ -80,13 +83,13 @@ extension NSView {
     /// The main colour of a cover, bright enough to glow.
     static func glow(_ cover: NSColor) -> NSColor {
         guard let c = cover.usingColorSpace(.sRGB), c.saturationComponent > 0.12 else { return rgb(0xE98BB8) }
-        return NSColor(hue: c.hueComponent, saturation: Theme.isLight ? max(0.6, c.saturationComponent) : min(0.62, max(0.42, c.saturationComponent)), brightness: Theme.isLight ? 1 : 0.95, alpha: 1)
+        return NSColor(hue: c.hueComponent, saturation: Theme.isVivid ? max(0.6, c.saturationComponent) : min(0.62, max(0.42, c.saturationComponent)), brightness: Theme.isVivid ? 1 : 0.95, alpha: 1)
     }
 
     /// A percentage as a picture.
     static func number(_ value: Int) -> CGImage? {
         if Theme.isDots { return Dots.image(Dots.digits("\(value)"), color: PlainFaces.white) }
-        let text = NSAttributedString(string: "\(value)", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .medium), .foregroundColor: NSColor.white])
+        let text = NSAttributedString(string: "\(value)", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: Theme.isGlass ? 15 : 20, weight: Theme.isGlass ? .semibold : .medium), .foregroundColor: NSColor.white])
         let size = text.size()
         return Dots.picture(CGSize(width: size.width.rounded(.up) + 1, height: size.height.rounded(.up))) {
             NSGraphicsContext.saveGraphicsState()
@@ -103,7 +106,7 @@ extension NSView {
         CGPoint(x: key.midX - (gauge && Theme.isDots && hasGauge(key) ? 13.5 : 0), y: key.midY + raise)
     }
     static func gauge(in key: CGRect) -> CGRect {
-        Theme.isDots ? CGRect(x: key.midX + 6, y: key.minY, width: 21, height: key.height) : Theme.isLight ? key : key.insetBy(dx: 7, dy: 0)
+        Theme.isDots ? CGRect(x: key.midX + 6, y: key.minY, width: 21, height: key.height) : Theme.isVivid ? key : key.insetBy(dx: 7, dy: 0)
     }
     static func hasGauge(_ key: CGRect) -> Bool { !Theme.hasTiles && (key.width >= 66 || !Theme.isDots) }
 }
@@ -117,6 +120,12 @@ protocol Footed: NSView {
     /// Already in its new width, it comes from another one.
     func come(by more: CGFloat, _ pace: Motion.Pace) { come(width: bounds.width + more, part: part, pace) }
     func come(part old: CGFloat, _ pace: Motion.Pace) { come(width: bounds.width, part: old, pace) }
+
+    /// Of glass: from another width and level at once.
+    func come(from old: (width: CGFloat, reach: CGFloat), _ pace: Motion.Pace) {
+        guard !isHidden else { return }
+        for move in offsets(from: old) { Motion.follow(move.layer, move.path, by: move.by, pace) }
+    }
 
     private func come(width: CGFloat, part old: CGFloat, _ pace: Motion.Pace) {
         guard !isHidden else { return }

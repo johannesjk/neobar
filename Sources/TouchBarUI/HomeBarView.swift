@@ -120,6 +120,11 @@ final class HomeBarView: NSView {
         budsView.isHidden = true
         wantsLayer = true
         [sessions, usage, overview, noChats].forEach { $0.wantsLayer = true }
+        backdrop.startPoint = CGPoint(x: 0, y: 0.5)
+        backdrop.endPoint = CGPoint(x: 1, y: 0.5)
+        backdrop.zPosition = -1
+        backdrop.isHidden = true
+        layer?.addSublayer(backdrop)
 
         let touched: () -> Void = { [weak self] in
             self?.onTouch?()
@@ -220,6 +225,7 @@ final class HomeBarView: NSView {
         if ids == chipIDs, waiting == waitingIDs { sessions.update(projects) }
         else if chipIDs.isEmpty || sessions.isHidden { sessions.arrange(projects) }
         else { sessions.rearrange(projects) }
+        if Theme.isGlass { needsLayout = true }
         // The neighbours take what they leave.
         if ids != chipIDs || waiting != waitingIDs { needsLayout = true }
         waitingIDs = waiting
@@ -273,6 +279,7 @@ final class HomeBarView: NSView {
 
     func show(_ new: Forecast?) {
         now.show(new)
+        needsLayout = true
         if isHoursOpen { hours.show(new) }
     }
 
@@ -282,7 +289,7 @@ final class HomeBarView: NSView {
     }
 
     func show(track: NowPlayingInfo?, artwork: ArtworkStyle?) {
-        if let artwork { card.show(artwork) }
+        if let artwork { card.show(artwork); needsLayout = true }
         if let track { card.show(track) }
         if hasMusic != (track != nil) {
             hasMusic = track != nil
@@ -382,7 +389,7 @@ final class HomeBarView: NSView {
 
     /// Without music the others share the room. In the dots theme they keep their widths and the limits fill the rest.
     private var fills: Bool { !hasMusic && !addsUsage }
-    private var addsUsage: Bool { Theme.isDots && !hasMusic && meters.count > 0 && !(isClaudeInFront && showsUsage) && contentWidth >= NowView.wide + Self.leastContent }
+    private var addsUsage: Bool { Theme.isCompact && !hasMusic && meters.count > 0 && !(isClaudeInFront && showsUsage) && contentWidth >= NowView.wide + Self.leastContent }
 
     private func nowWidth(_ room: CGFloat) -> CGFloat {
         if chipIDs.isEmpty, fills { return room }
@@ -435,6 +442,7 @@ final class HomeBarView: NSView {
             // Everything gathers towards the figure, which is to the right.
             for view in subviews { view.frame.origin.x += (bounds.width - view.frame.midX) * 0.4 }
         }
+        paintBackdrop()
     }
 
     private func layOutContent(moves: Bool) {
@@ -915,6 +923,11 @@ final class HomeBarView: NSView {
 
     private func dress() {
         withoutAnimation { usage.layer?.masksToBounds = !Theme.isLight }
+        usage.tint = Look.clay
+        camera.tint = Look.rgb(0x19B8A6)
+        back.tint = Look.rgb(0x7A6BFF)
+        app.tint = Look.clay
+        budsKey.tint = BudFace.tint
         brightness.colors = LevelSlider.keyColors(.brightness)
         volume.colors = LevelSlider.keyColors(.volume)
         camera.colors = CameraFace.colors
@@ -1122,9 +1135,75 @@ final class HomeBarView: NSView {
         guard moves else { return }
         let pace = LevelSlider.pace(opens: new != nil)
         for (key, frame) in zip(faces, old) where key.alphaValue > 0 { key.slide(from: frame, pace) }
+        holdDrops(old: zip(faces, old).map { ($0, $1) }, pace)
         sessions.slide(from: oldChips, pace)
         if sessions.frame.minX != oldPlace.minX { sessions.layer.map { Motion.follow($0, "position.x", by: oldPlace.minX - sessions.frame.minX, pace) } }
         for (view, frame) in zip(wide, oldWide) where !view.isHidden && view.frame != frame { Motion.slide(view, from: frame, pace) }
+    }
+
+    /// The drops beside the slider still hang together with it for a moment.
+    private func holdDrops(old: [(key: FaceKey, frame: NSRect)], _ pace: Motion.Pace) {
+        for (level, slider) in sliders where !slider.isHidden {
+            let color = Look.color(level).cgColor, place = key(level).frame, target = openLevel == level ? slider.frame : place
+            for (key, frame) in old where key.alphaValue > 0 {
+                let onRight = abs(key.frame.maxX + Self.gap - target.minX) < 1
+                guard onRight || abs(key.frame.minX - Self.gap - target.maxX) < 1 else { continue }
+                key.hold(to: color, onRight: onRight, parts: openLevel == level, more: frame.width - key.frame.width, pace)
+            }
+        }
+    }
+
+    // MARK: Behind the glass
+
+    /// The colours of everything on the bar, dark and out of focus.
+    private let backdrop = CAGradientLayer()
+    private static let steps = 32
+    private var shownColors: [CGColor] = []
+
+    private func paintBackdrop() {
+        withoutAnimation {
+            backdrop.frame = bounds
+            backdrop.isHidden = Theme.current != .glass
+        }
+        guard !backdrop.isHidden, bounds.width > 0 else { shownColors = []; return }
+        // The chips have to be in their places.
+        for view in [sessions, overview] { view.layoutSubtreeIfNeeded() }
+        var lights: [(x: CGFloat, color: CGColor)] = []
+        func add(_ view: NSView, _ foot: Foot?) {
+            guard !view.isHidden, let foot else { return }
+            let place = convert(view.bounds, from: view), colors = foot.segments ?? [foot.color, foot.end ?? foot.color]
+            for (i, color) in colors.enumerated() { lights.append((place.minX + place.width * (CGFloat(i) + 0.5) / CGFloat(colors.count), color)) }
+        }
+        func add(_ bar: SessionsBarView) { if !bar.isHidden { bar.chipViews.forEach { add($0.view, ($0.view as? PillButton)?.foot) } } }
+        func keys() { for key in [brightness, volume] { add(key, key.foot) } }
+        if isOverviewOpen { add(back, back.foot); add(overview); add(app, app.foot) }
+        else if isHoursOpen { add(back, back.foot); add(now, now.foot) }
+        else if isVideoOpen { add(back, back.foot); add(video, video.foot); if hasSideKeys { keys() } }
+        else if isBudsOpen { add(back, back.foot); add(budsKey, budsKey.foot); keys() }
+        else {
+            if card.isOpen { add(back, back.foot) } else { add(sessions); add(usage, usage.pane); add(now, now.foot) }
+            add(card, card.foot); add(budsKey, budsKey.foot); keys(); add(camera, camera.foot)
+        }
+        let new = (0..<Self.steps).map { i -> CGColor in
+            guard i > 0, i < Self.steps - 1 else { return .black }
+            let x = bounds.width * CGFloat(i) / CGFloat(Self.steps - 1)
+            var sum = [CGFloat](repeating: 0, count: 3), weight: CGFloat = 0.0001
+            for light in lights {
+                let away = (x - light.x) / 60, w = 1 / pow(1 + away * away, 2), c = light.color.components ?? [0, 0]
+                for k in 0..<3 { sum[k] += (c.count < 3 ? c[0] : c[k]) * w }
+                weight += w
+            }
+            return CGColor(srgbRed: sum[0] / weight * 0.3, green: sum[1] / weight * 0.3, blue: sum[2] / weight * 0.3, alpha: 1)
+        }
+        guard new != shownColors else { return }
+        let old = shownColors
+        shownColors = new
+        withoutAnimation { backdrop.colors = new }
+        guard window != nil, !old.isEmpty else { return }
+        let flow = CABasicAnimation(keyPath: "colors")
+        flow.fromValue = backdrop.presentation()?.colors ?? old
+        flow.duration = 0.45
+        backdrop.add(flow, forKey: "colors")
     }
 
     /// The slider is home: its key takes over again.

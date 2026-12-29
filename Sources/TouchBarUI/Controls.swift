@@ -122,7 +122,12 @@ final class TouchSensor: NSGestureRecognizer {
 /// redraws only this button and moves nothing.
 final class PillButton: NSButton, FingerFollower, Themed, Footed {
     /// Belongs to what is shown inside, which also places it.
-    weak var foot: Foot?
+    weak var foot: Foot? { didSet { placePane() } }
+    /// The glass of a button that stands for itself.
+    let pane = Foot(.pane)
+    /// Lies in the glass of something larger.
+    var isBare = false { didSet { placePane() } }
+    var tint = NSColor(white: 0.5, alpha: 1) { didSet { pane.color = tint.cgColor } }
     var fillColor: NSColor { didSet { if fillColor != oldValue { updateColor() } } }
     private let symbol = SymbolLayer(nil)
     private let label = NSTextField(labelWithString: "")
@@ -140,7 +145,9 @@ final class PillButton: NSButton, FingerFollower, Themed, Footed {
         isBordered = false
         setButtonType(.momentaryChange)
         wantsLayer = true
-        layer?.roundCorners(9)
+        layer?.roundCorners(Theme.isGlass ? 15 : 9)
+        pane.color = tint.cgColor
+        layer?.addSublayer(pane)
         layer?.addSublayer(symbol)
         label.font = Look.font(fontSize, .medium)
         label.textColor = .white
@@ -212,9 +219,17 @@ final class PillButton: NSButton, FingerFollower, Themed, Footed {
     /// The label must not swallow touches.
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
+    private func placePane() {
+        pane.place(bounds.insetBy(dx: paneGap, dy: 0))
+        withoutAnimation { pane.isHidden = pane.isHidden || isBare || foot != nil || fillColor == .clear && paneGap == 0 }
+    }
+    /// Buttons that touch each other leave some room between their glass.
+    var paneGap: CGFloat = 0 { didSet { placePane() } }
+
     // The view is flipped: up is less.
     override func layout() {
         super.layout()
+        placePane()
         let height = label.intrinsicContentSize.height
         let y = ((bounds.height - height) / 2).rounded() - Look.raise
         guard symbol.contents != nil, !label.stringValue.isEmpty else {
@@ -252,6 +267,13 @@ final class PillButton: NSButton, FingerFollower, Themed, Footed {
         withoutAnimation { symbol.contents = sign.flatMap { symbolBitmap($0.name, size: $0.size, weight: .medium, colors: [$0.tint]) } }
         label.font = Look.font(fontSize, .medium)
         updateColor()
+        // A new radius makes the button clip again, which cuts off what glows beyond it.
+        let clips = layer?.masksToBounds ?? false
+        withoutAnimation {
+            layer?.cornerRadius = Theme.isGlass ? 15 : 9
+            layer?.masksToBounds = clips
+        }
+        placePane()
         needsLayout = true
     }
 

@@ -101,11 +101,11 @@ enum UsageGauge {
     /// The main bar has gaps at 70 and 90 %, so the bar alone tells the level without colour too.
     static func draw(_ face: UsageFace, form: CompanionForm, in c: CGContext) {
         c.setAlpha(face.stale ? 0.5 : 1)
-        if Theme.hasFoot, form == .main {
+        if Theme.hasFoot || Theme.isGlass, form == .main {
             // The line below belongs to the whole figure.
-            let line = condensed(face.percent.map(String.init) ?? "–", 18, .semibold, face.level == .calm ? Ink.white : color(face.level))
+            let line = condensed(face.percent.map(String.init) ?? "–", Theme.isGlass ? 16 : 18, .semibold, face.level == .calm ? Ink.white : color(face.level))
             c.scaleBy(x: min(1, 22 / line.width), y: 1)
-            return line.draw(c, x: max(0, 22 - line.width), middle: 17)
+            return line.draw(c, x: max(0, (Theme.isGlass ? 20 : 22) - line.width), middle: Theme.isGlass ? 15 : 17)
         }
         if Theme.isDots, form == .main { return DotFigure.draw(face, in: c) }
         let tint = color(face.level), width = form.usageSize.width
