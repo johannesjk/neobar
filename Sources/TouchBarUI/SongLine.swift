@@ -127,15 +127,21 @@ final class SongLine: NSView, Themed {
     func run(for time: TimeInterval) {
         guard !isMoving else { return }
         guard Theme.isDots else {
-            // Whole waves, so it ends as it began.
-            let waves = max(1, (time / Self.pace).rounded())
-            let travel = CABasicAnimation(keyPath: "position.x")
-            travel.byValue = Self.wavelength * waves
+            // Whole waves, so it ends as it began. The path is only one wave longer than the line: after each it jumps back.
+            let waves = max(1, Int((time / Self.pace).rounded())), parts = 4, steps = waves * parts
+            let travel = CAKeyframeAnimation(keyPath: "position.x")
+            var places: [CGFloat] = [], times: [NSNumber] = []
+            for step in 0..<steps {
+                for (part, done) in [(step % parts, step), (step % parts + 1, step + 1)] {
+                    places.append(Self.wavelength * (CGFloat(part) / CGFloat(parts) - 1))
+                    // It slows down.
+                    times.append(NSNumber(value: 1 - (1 - Double(done) / Double(steps)).squareRoot()))
+                }
+            }
+            travel.values = places
+            travel.keyTimes = times
             travel.isAdditive = true
-            travel.fromValue = -Self.wavelength * waves
-            travel.toValue = 0
-            travel.duration = waves * Self.pace
-            travel.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            travel.duration = Double(waves) * Self.pace
             travel.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
             return wave.add(travel, forKey: "run")
         }
