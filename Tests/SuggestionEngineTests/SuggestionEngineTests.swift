@@ -48,6 +48,11 @@ import Shared
         #expect(ask("becuase", "I like you ").contains("because"))
     }
 
+    /// The system autocorrects only finished typos; a pause in the middle of one must help too.
+    @Test func correctsUnfinishedTypos() {
+        #expect(ask("vileich").first == "vielleicht")
+    }
+
     @Test func nextWord() {
         #expect(!ask("", "Ich habe ").isEmpty)
         #expect(ask("", "How are ").contains("you"))

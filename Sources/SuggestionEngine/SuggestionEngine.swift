@@ -163,14 +163,15 @@ public final class SuggestionEngine: SuggestionProviding {
         return (cache[request.key] ?? known, settleAfterPause(request))
     }
 
-    /// While typing, ask at the second letter, and again only when nothing is left to show.
+    /// While typing, ask at the second letter unless the predicted next words already contain a match,
+    /// and later only when nothing is left to show.
     private func needsSystemNow(_ request: Request, known: SystemResult) -> Bool {
         if request.prefix.isEmpty { return true }
         if known.isComplete { return false }
         if known.basis >= 2 || request.prefix.count == 1 {
             return !Ranker.hasWords(prefix: request.prefix, system: known, language: request.language)
         }
-        return true
+        return Ranker.count(known.words) == 0
     }
 
     /// The longest list already known for this word, reduced to what still fits. Call with `lock` held.

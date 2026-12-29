@@ -58,7 +58,9 @@ enum Ranker {
         }
         // Nothing starts like this: probably a typo.
         if scores.isEmpty {
-            for word in system.corrections where isPlainWord(word) { add(word, 20) }
+            for (index, word) in system.corrections.enumerated() where isPlainWord(word) {
+                add(word, 20 - Double(index) * 0.5)
+            }
             if length >= 4 {
                 for entry in main.similar(to: typed) { add(entry.word, 10 + entry.commonness) }
             }

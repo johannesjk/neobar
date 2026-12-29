@@ -32,12 +32,16 @@ final class SystemWords {
         }
     }
 
-    /// Slow, about 60 ms of CPU in the service.
+    /// Best first. Slow, 30-60 ms of CPU in the service.
     func corrections(of word: String, language: Language) -> [String] {
         autoreleasepool {
             let range = NSRange(location: 0, length: (word as NSString).length)
-            return checker.correction(forWordRange: range, in: word, language: language.rawValue,
-                                      inSpellDocumentWithTag: tag).map { [$0] } ?? []
+            if let sure = checker.correction(forWordRange: range, in: word, language: language.rawValue,
+                                             inSpellDocumentWithTag: tag) { return [sure] }
+            // `correction` only answers when it would autocorrect: nil for the unfinished "vileich",
+            // for which `guesses` knows "vielleicht".
+            return Array((checker.guesses(forWordRange: range, in: word, language: language.rawValue,
+                                          inSpellDocumentWithTag: tag) ?? []).prefix(5))
         }
     }
 }
