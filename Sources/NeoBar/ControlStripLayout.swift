@@ -1,17 +1,26 @@
 import Foundation
 
-/// Optional layout: hides brightness and volume in the small Control Strip, so that our button,
-/// which always sits left of Apple's buttons, moves right next to the remaining ones.
-/// Runs only from the menu. The previous layout is stored and comes back when switched off.
+/// Optional layout: hides the keys in the small Control Strip that NeoBar replaces.
+/// The user switches it on; the previous layout is stored. It comes back when they switch it off and
+/// whenever NeoBar quits, so that nobody is left without keys.
 enum ControlStripLayout {
     private static let domain = "com.apple.controlstrip" as CFString
     private static let key = "MiniCustomized" as CFString
     private static let savedKey = "savedControlStrip"
-    private static let hidden: Set<String> = ["com.apple.system.brightness", "com.apple.system.volume"]
+    private static let wishKey = "hideAppleKeys"
+    private static let hidden: Set<String> = [
+        "com.apple.system.brightness", "com.apple.system.volume", "com.apple.system.screencapture",
+    ]
+
+    /// What the user chose. Outlives a quit, unlike the layout itself.
+    static var isWanted: Bool {
+        get { UserDefaults.standard.bool(forKey: wishKey) }
+        set { UserDefaults.standard.set(newValue, forKey: wishKey) }
+    }
 
     static var isCompact: Bool { UserDefaults.standard.stringArray(forKey: savedKey) != nil }
 
-    /// False if the strip has no custom layout to change, or if nothing would be left of it.
+    /// False if the strip has no custom layout to change.
     static var isAvailable: Bool { isCompact || compacted() != nil }
 
     /// Returns true when the Control Strip was restarted, which drops our button.
@@ -37,7 +46,7 @@ enum ControlStripLayout {
     private static func compacted() -> [String]? {
         guard let current = current() else { return nil }
         let rest = current.filter { !hidden.contains($0) }
-        return rest.isEmpty || rest.count == current.count ? nil : rest
+        return rest.count == current.count ? nil : rest
     }
 
     private static func write(_ items: [String]) {

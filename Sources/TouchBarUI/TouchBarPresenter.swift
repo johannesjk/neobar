@@ -22,6 +22,9 @@ public enum TouchFeedback: Sendable {
     /// For haptic feedback. Only real touches cause it, never updates.
     public var onTouch: ((TouchFeedback) -> Void)?
 
+    /// Our own screenshot key beside the figure. For when Apple's keys are hidden.
+    public var showsCamera = false { didSet { strip?.showsCamera = showsCamera } }
+
     /// False when this macOS version lacks a private call the add-on needs. Nothing is shown then.
     public static var isSupported: Bool { TBBridge.isSupported }
     public var isSupported: Bool { Self.isSupported }
@@ -87,8 +90,14 @@ public enum TouchFeedback: Sendable {
         view.claude.onLongPress = { [weak self] in self?.longPressed() }
         view.music.onTap = { [weak self] in self?.toggleMusic() }
         view.music.onLongPress = { [weak self] in self?.longPressed() }
-        view.onDrag = { [weak self] in self?.figureDragged(leftHalf: $0, distance: $1, phase: $2) }
-        for tile in [view.claude, view.music] { tile.onTouch = { [weak self] in self?.onTouch?(.press) } }
+        view.onDrag = { [weak self] in self?.figureDragged(leftHalf: $0, distance: $1, room: $2, phase: $3) }
+        view.camera.onTap = { [weak self] in
+            self?.strip?.snap()
+            SystemControls.screenshot()
+        }
+        view.camera.onLongPress = { [weak self] in self?.longPressed() }
+        view.showsCamera = showsCamera
+        for tile in [view.claude, view.music, view.camera] { tile.onTouch = { [weak self] in self?.onTouch?(.press) } }
         let item = NSCustomTouchBarItem(identifier: Self.trayID)
         item.view = view
         guard TBBridge.addTrayItem(item) else { return }
@@ -205,7 +214,7 @@ public enum TouchFeedback: Sendable {
     // MARK: Brightness and volume
 
     /// Left half of the slot: brightness, right half: volume. The finger may leave the figure.
-    func figureDragged(leftHalf: Bool, distance: CGFloat, phase: NSGestureRecognizer.State) {
+    func figureDragged(leftHalf: Bool, distance: CGFloat, room: CGFloat, phase: NSGestureRecognizer.State) {
         switch phase {
         case .began:
             let level: SystemLevel = leftHalf ? .brightness : .volume
@@ -215,9 +224,9 @@ public enum TouchFeedback: Sendable {
             refresh()
             levelSlider?.begin()
         case .changed:
-            if levelOpen != nil { levelSlider?.drag(distance, span: Self.dragSpan) }
+            if levelOpen != nil { levelSlider?.drag(distance, span: Self.dragSpan, room: room) }
         case .ended:
-            closeLevel(after: 1)
+            closeLevel(after: 2)
         default:
             // If macOS takes the touch away, the slider stays long enough to be used directly.
             closeLevel(after: 4)

@@ -313,22 +313,32 @@ final class SparkleView: NSView {
 /// What sits in the Control Strip slot: the Claude button, sharing the slot with
 /// the artwork while there is music. macOS fixes the slot at about 56 x 30 points,
 /// so the companion view gets 56 points alone and 32 beside the artwork.
+/// Without Apple's own keys the slot is about 71 points wide, and the camera takes the right end.
 final class StripView: NSView {
     let claude: TouchTile
     let music: TouchTile
+    let camera: TouchTile
+    private let cameraFace = CameraFace()
     private let artwork = ArtworkView(cornerRadius: 7)
-    /// A finger drags sideways: in which half of the slot it landed, how far it is, and the phase.
-    var onDrag: ((_ leftHalf: Bool, _ distance: CGFloat, _ phase: NSGestureRecognizer.State) -> Void)?
+    /// A finger drags sideways: in which half of the slot it landed, how far it is, how much
+    /// further right it could have gone from there, and the phase.
+    var onDrag: ((_ leftHalf: Bool, _ distance: CGFloat, _ room: CGFloat, _ phase: NSGestureRecognizer.State) -> Void)?
     private var dragStart: CGFloat = 0
+    private var dragRoom: CGFloat = 0
+    /// Width of the Touch Bar without the Touch ID key.
+    private static let barWidth: CGFloat = 1004
     private var dragLeft = false
 
     init() {
         claude = TouchTile(content: SparkleView(), label: "Claude")
         music = TouchTile(content: artwork, label: "Musik")
+        camera = TouchTile(content: cameraFace, label: "Bildschirmfoto")
         super.init(frame: NSRect(x: 0, y: 0, width: 56, height: 30))
         music.isHidden = true
+        camera.isHidden = true
         addSubview(claude)
         addSubview(music)
+        addSubview(camera)
         // Tap and long press need a resting finger, so they do not get in the way.
         let pan = NSPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
         pan.allowedTouchTypes = .direct
@@ -339,9 +349,10 @@ final class StripView: NSView {
         let x = pan.location(in: self).x
         if pan.state == .began {
             dragStart = x
+            dragRoom = Self.barWidth - (window?.frame.minX ?? 0) - x
             dragLeft = x - pan.translation(in: self).x < bounds.midX
         }
-        onDrag?(dragLeft, x - dragStart, pan.state)
+        onDrag?(dragLeft, x - dragStart, dragRoom, pan.state)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -350,14 +361,31 @@ final class StripView: NSView {
 
     override func layout() {
         super.layout()
-        if music.isHidden {
-            claude.frame = bounds
-        } else {
-            let art: CGFloat = 21, gap: CGFloat = 3
+        var left: CGFloat = 0, right = bounds.width
+        if !camera.isHidden {
+            // The touch area reaches over the edge of the figure, which has only its bar or text there.
+            let zone = CameraFace.width + 7
+            camera.frame = NSRect(x: right - zone, y: 0, width: zone, height: bounds.height)
+            right -= CameraFace.width
+        }
+        if !music.isHidden {
+            let art: CGFloat = 21
             music.frame = NSRect(x: 0, y: 0, width: art, height: bounds.height)
-            claude.frame = NSRect(x: art + gap, y: 0, width: bounds.width - art - gap, height: bounds.height)
+            left = art + min(3, max(0, right - art - 32))
+        }
+        claude.frame = NSRect(x: left, y: 0, width: right - left, height: bounds.height)
+    }
+
+    var showsCamera: Bool {
+        get { !camera.isHidden }
+        set {
+            guard newValue != showsCamera else { return }
+            camera.isHidden = !newValue
+            needsLayout = true
         }
     }
+
+    func snap() { cameraFace.snap() }
 
     /// nil gives the whole slot back to the Claude button.
     func showMusic(_ style: ArtworkStyle?) {

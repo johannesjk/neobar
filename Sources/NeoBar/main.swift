@@ -77,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         presenter.onNext = { [weak self] in self?.music.next() }
         presenter.onPrevious = { [weak self] in self?.music.previous() }
         presenter.setCompanionView(companion.view)
+        if ControlStripLayout.isWanted { applyStrip(true) }
+        presenter.showsCamera = ControlStripLayout.isCompact
         presenter.install()
 
         music.onChange = { [weak self] info in self?.presenter.showNowPlaying(info) }
@@ -148,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         actions.stop()
         TrackpadHaptics.shared.release()
         presenter.uninstall()
+        _ = ControlStripLayout.setCompact(false)
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -232,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, "Vibration beim Antippen", #selector(toggleHaptics)).state = hapticsOn ? .on : .off
         }
         if ControlStripLayout.isAvailable {
-            add(menu, "Helligkeit und Lautstärke ausblenden", #selector(toggleStrip))
+            add(menu, "Apples Tasten ausblenden", #selector(toggleStrip))
                 .state = ControlStripLayout.isCompact ? .on : .off
         }
         add(menu, "Musiksteuerung erlauben …", #selector(allowMusic))
@@ -252,7 +255,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func requestTrust() { monitor.requestTrust() }
     @objc private func toggleHaptics() { hapticsOn.toggle() }
     @objc private func toggleStrip() {
-        guard ControlStripLayout.setCompact(!ControlStripLayout.isCompact) else { return }
+        ControlStripLayout.isWanted = !ControlStripLayout.isCompact
+        applyStrip(ControlStripLayout.isWanted)
+    }
+
+    private func applyStrip(_ compact: Bool) {
+        guard ControlStripLayout.setCompact(compact) else { return }
+        presenter.showsCamera = compact
         // The new Control Strip does not know our button yet.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             self?.presenter.uninstall()

@@ -14,7 +14,7 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 | **Project at a glance:** every project has its own colour. When something changes, the pot takes that colour and briefly shows the project name and the state. If Claude asks you something, it stays until you have answered | new, being tested |
 | **All chats:** a tap shows one button per Claude Code session running on this Mac, with project and chat title if there is one. Tapping it should open that chat. With nothing running, the tap opens the Claude app. Sessions in the cloud or on other machines do not appear | new, opening a chat is untested |
 | **Brightness and volume:** drag sideways on the companion. Starting on its left half sets the brightness, on its right half the volume. A colourful slider opens, with a face that plays along | new, gesture being tested |
-| **Controls:** both sliders, media buttons and screenshot in one bar. Tapping the volume slider mutes. Apple's own buttons can be hidden from the menu | new, being tested |
+| **Controls:** both sliders, media buttons and screenshot in one bar. Tapping the volume slider mutes. Apple's own brightness, volume and screenshot buttons can be hidden from the menu; a little camera beside the companion then opens the same screenshot toolbar. Quitting NeoBar brings Apple's buttons back | new, being tested |
 | **Claude bar:** new chat, new Code session, stop, and one mark per running session while the Claude app is in front, with your limits beside them | works; stop is untested |
 | **Haptics:** the trackpad motor clicks when you tap the Touch Bar | works, can be switched off |
 | **Usage:** how much of your Claude limits is used | needs the optional module below |
@@ -73,7 +73,7 @@ Scripts/siri-button.sh hide
 
 ## Undo everything
 
-1. If "Helligkeit und Lautstärke ausblenden" is ticked in the NeoBar menu, untick it.
+1. If "Apples Tasten ausblenden" is ticked in the NeoBar menu, untick it.
 2. Choose "Beenden und Touch Bar zurückgeben" in the menu. All NeoBar items disappear at once.
 3. If you used them, run `Scripts/siri-button.sh show` and `Tools/claude-hooks/uninstall.sh`, and remove the YouTube Music extension as described above.
 4. Move `NeoBar.app` to the Trash.

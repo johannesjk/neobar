@@ -68,10 +68,11 @@ final class LevelSlider: NSView {
         hop(from: 0.72)
     }
 
-    /// `distance` in points since `begin`, `span` the distance for the whole range.
-    func drag(_ distance: CGFloat, span: CGFloat) {
+    /// `distance` in points since `begin`, `span` the distance for the whole range, `room` how far the
+    /// finger can go to the right.
+    func drag(_ distance: CGFloat, span: CGFloat, room: CGFloat = .infinity) {
         guard alphaValue == 1 else { return }
-        let next = min(1, max(0, startValue + Double(distance / max(1, span))))
+        let next = Self.value(from: startValue, distance: distance, span: span, room: room)
         guard abs(next - value) > 0.002 || (next != value && (next == 0 || next == 1)) else { return }
         level.set(next)
         muted = muted && next == 0
@@ -81,6 +82,17 @@ final class LevelSlider: NSView {
             hop(from: 0.8)
         }
         place()
+    }
+
+    /// Normally even. Near the right end of the bar the way up is short: there it starts just as fine and
+    /// speeds up, so that the end of the bar is always the full level.
+    static func value(from start: Double, distance: CGFloat, span: CGFloat, room: CGFloat) -> Double {
+        let even = start + Double(distance / max(1, span))
+        let reach = Double(max(20, room - 8))
+        guard distance > 0, start + reach / Double(span) < 1 else { return min(1, max(0, even)) }
+        let t = min(1, Double(distance) / reach)
+        let missing = 1 - start - reach / Double(span)
+        return min(1, even + missing * t * t)
     }
 
     private func tapped() {
