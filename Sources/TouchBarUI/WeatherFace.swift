@@ -55,7 +55,18 @@ enum WeatherFace {
         for i in 0..<3 { drop(c, sky, i) }
     }
 
+    /// Lamps of one common grid, 11 columns and 10 rows: `x` and `y` count from the upper left.
+    private static func lamps(_ c: CGContext, _ name: String, _ x: Int, _ y: Int, _ color: CGColor) {
+        guard let map = Dots.map(name) else { return }
+        let middle = CGPoint(x: 0.5 + (CGFloat(x) + CGFloat(map[0].count) / 2) * Dots.pitch, y: 30 - (CGFloat(y) + CGFloat(map.count) / 2) * Dots.pitch)
+        Dots.draw(c, map, middle: middle, color: color)
+    }
+
     static func orb(_ c: CGContext, _ sky: Sky, day: Bool) {
+        guard !Theme.isDots else {
+            guard hasCloud(sky) else { return day ? lamps(c, "sun", 1, 0, PlainFaces.sunlight) : lamps(c, "moon", 2, 1, PlainFaces.moonlight) }
+            return lamps(c, day ? "sun.small" : "moon.small", sky == .showers ? 0 : 1, sky == .showers ? 0 : 1, day ? PlainFaces.sunlight : PlainFaces.moonlight)
+        }
         c.saveGState()
         defer { c.restoreGState() }
         // Behind a cloud it looks out at the upper left.
@@ -86,6 +97,9 @@ enum WeatherFace {
     }
 
     static func cloud(_ c: CGContext, _ sky: Sky) {
+        guard !Theme.isDots else {
+            return lamps(c, "cloud", 1, sky.isWet || sky == .fog ? 1 : hasOrb(sky) ? 4 : 3, CGColor(gray: sky == .storm ? 0.55 : 0.9, alpha: 1))
+        }
         let falls = sky.isWet || sky == .fog, y: CGFloat = falls ? 11 : hasOrb(sky) ? 5 : 7.5
         let shape = CGMutablePath()
         shape.addRoundedRect(in: CGRect(x: 6, y: y, width: 24, height: 10), cornerWidth: 5, cornerHeight: 5)
@@ -106,6 +120,18 @@ enum WeatherFace {
 
     /// One of three things below the cloud.
     static func drop(_ c: CGContext, _ sky: Sky, _ i: Int) {
+        guard !Theme.isDots else {
+            let blue = CGColor(srgbRed: 0.45, green: 0.80, blue: 1, alpha: 1), x = [2, 5, 8][i]
+            switch sky {
+            case .drizzle: lamps(c, "lamp", x, i == 1 ? 9 : 7, blue)
+            case .rain, .showers: lamps(c, "drop", x - 1, 7, blue)
+            case .snow: lamps(c, "lamp", x, i == 1 ? 9 : 7, .white); lamps(c, "lamp", x - 1, i == 1 ? 7 : 9, .white)
+            case .storm: if i == 1 { lamps(c, "bolt.small", 4, 5, PlainFaces.sunlight) }
+            case .fog: if i < 2 { lamps(c, "line", 1 + i, i == 0 ? 7 : 9, CGColor(gray: 1, alpha: 0.6)) }
+            case .clear, .fair, .cloudy: break
+            }
+            return
+        }
         let x: CGFloat = [11.5, 18, 24.5][i], y: CGFloat = [5, 3.5, 5][i]
         switch sky {
         case .drizzle, .rain, .showers:
@@ -137,6 +163,7 @@ enum WeatherFace {
 
     /// A calendar sheet in the same style.
     static func calendar(_ c: CGContext) {
+        guard !Theme.isDots else { return lamps(c, "calendar", 1, 0, PlainFaces.white) }
         guard !Theme.isPlain else { return PlainFaces.calendar(c) }
         let sheet = CGRect(x: 7, y: 4, width: 20, height: 20)
         c.saveGState()

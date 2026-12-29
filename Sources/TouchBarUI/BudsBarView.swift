@@ -4,7 +4,7 @@ import Shared
 
 /// The buds in full: the character, the batteries, the noise modes and the way to NeoBuds' own window.
 /// It unfolds out of its key and goes back into it. At rest nothing moves.
-final class BudsBarView: NSView {
+final class BudsBarView: NSView, Themed {
     var onTouch: (() -> Void)?
     var onTick: (() -> Void)?
     var onMode: ((BudsState.Mode) -> Void)?
@@ -51,6 +51,7 @@ final class BudsBarView: NSView {
         skin.endPoint = CGPoint(x: 1, y: 0.5)
         skin.anchorPoint = .zero
         layer?.addSublayer(skin)
+        layer?.cornerRadius = Look.radius(10)
         parts.forEach { addSubview($0); $0.alphaValue = 0 }
         // Over everything, it travels between the key and its place.
         for picture in [ring, face] {
@@ -99,8 +100,10 @@ final class BudsBarView: NSView {
     }
 
     func themeChanged() {
-        withoutAnimation { skin.colors = BudFace.colors }
-        modes.themeChanged()
+        withoutAnimation {
+            skin.colors = BudFace.colors
+            layer?.cornerRadius = Look.radius(10)
+        }
         drawFace()
     }
 
@@ -223,16 +226,15 @@ final class BudsBarView: NSView {
 }
 
 /// One battery: a ring with a letter in it, the case's picture or a flash while it charges, and the percentage.
-final class BudMeter: NSView {
+final class BudMeter: NSView, Themed {
     static let width: CGFloat = 76
     private let track = CAShapeLayer(), ring = CAShapeLayer(), symbol = CALayer()
-    private let letter: NSTextField, percent = NSTextField(labelWithString: "–")
+    private let letter = Label(11, .bold), percent = Label(14, .semibold, digits: true)
     private let name: String?
     private var shown: BudsState.Battery?
 
     init(name: String?, label: String) {
         self.name = name
-        letter = NSTextField(labelWithString: name ?? "")
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 30))
         wantsLayer = true
         // From the top, clockwise.
@@ -253,12 +255,9 @@ final class BudMeter: NSView {
         symbol.contentsScale = 2
         symbol.frame = CGRect(x: 2, y: 3, width: 24, height: 24)
         layer?.addSublayer(symbol)
-        letter.font = .systemFont(ofSize: 11, weight: .bold)
+        letter.stringValue = name ?? ""
         letter.alignment = .center
-        letter.textColor = .white
         letter.frame = NSRect(x: 4, y: 8, width: 20, height: 14)
-        percent.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
-        percent.textColor = .white
         percent.frame = NSRect(x: 28, y: 6, width: Self.width - 28, height: 18)
         [letter, percent].forEach(addSubview)
         setAccessibilityElement(true)
@@ -283,10 +282,16 @@ final class BudMeter: NSView {
         draw()
     }
 
+    func themeChanged() { draw() }
+
     private func draw() {
         let isLow = shown.map { $0.level <= 20 && !$0.isCharging } ?? false
         withoutAnimation {
-            ring.strokeColor = isLow ? CGColor(srgbRed: 1, green: 0.35, blue: 0.30, alpha: 1) : CGColor(srgbRed: 0.30, green: 0.85, blue: 0.48, alpha: 1)
+            for shape in [track, ring] {
+                shape.lineDashPattern = Theme.isDots ? [0.001, NSNumber(value: 10.4 * 2 * Double.pi / 22 - 0.001)] : nil
+                shape.lineWidth = Theme.isDots ? 2.3 : 2.6
+            }
+            ring.strokeColor = Theme.isDots ? isLow ? Look.signal.cgColor : .white : isLow ? CGColor(srgbRed: 1, green: 0.35, blue: 0.30, alpha: 1) : CGColor(srgbRed: 0.30, green: 0.85, blue: 0.48, alpha: 1)
             // A round cap would leave a dot.
             ring.isHidden = shown == nil || shown?.level == 0
             let picture = shown?.isCharging == true ? "bolt.fill" : name == nil ? "earbuds.case.fill" : nil

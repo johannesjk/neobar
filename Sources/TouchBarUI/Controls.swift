@@ -1,4 +1,5 @@
 import AppKit
+import Shared
 
 extension NSColor {
     static let pill = NSColor(white: 0.20, alpha: 1)
@@ -24,7 +25,7 @@ extension CALayer {
 
 @MainActor func symbolBitmap(_ name: String, size: CGFloat, weight: NSFont.Weight, colors: [NSColor]) -> CGImage? {
     // Drawing a symbol is the most expensive part of building a chip, and there are only a few of them.
-    let key = "\(name) \(size) \(weight.rawValue) \(colors.map(\.description))"
+    let key = "\(Theme.isDots) \(name) \(size) \(weight.rawValue) \(colors.map(\.description))"
     if let known = SymbolCache.images[key] { return known }
     let image = drawSymbol(name, size: size, weight: weight, colors: colors)
     SymbolCache.images[key] = image
@@ -34,6 +35,9 @@ extension CALayer {
 @MainActor private enum SymbolCache { static var images: [String: CGImage] = [:] }
 
 private func drawSymbol(_ name: String, size: CGFloat, weight: NSFont.Weight, colors: [NSColor]) -> CGImage? {
+    if Theme.isDots, let map = Dots.map(name), let color = colors.last {
+        return Dots.image(map, color: color.cgColor, pitch: size < 12 ? 2 : Dots.pitch)
+    }
     let config = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
         .applying(.init(paletteColors: colors))
     return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
@@ -116,10 +120,13 @@ final class TouchSensor: NSGestureRecognizer {
 
 /// Flat rounded button. Its size never depends on its content, so a new title
 /// redraws only this button and moves nothing.
-final class PillButton: NSButton, FingerFollower {
+final class PillButton: NSButton, FingerFollower, Themed {
     var fillColor: NSColor { didSet { if fillColor != oldValue { updateColor() } } }
     private let symbol = SymbolLayer(nil)
     private let label = NSTextField(labelWithString: "")
+    /// What the symbol was made of, for another theme.
+    private var sign: (name: String, size: CGFloat, tint: NSColor)?
+    private var fontSize: CGFloat = 16
     var onPress: (() -> Void)?
     /// A finger landed on the button while it was enabled.
     var onTouch: (() -> Void)?
@@ -133,7 +140,7 @@ final class PillButton: NSButton, FingerFollower {
         wantsLayer = true
         layer?.roundCorners(9)
         layer?.addSublayer(symbol)
-        label.font = .systemFont(ofSize: 16, weight: .medium)
+        label.font = Look.font(fontSize, .medium)
         label.textColor = .white
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
@@ -224,7 +231,7 @@ final class PillButton: NSButton, FingerFollower {
 
     /// Width that shows `title` in full.
     static func width(title: String, fontSize: CGFloat, icon: Bool) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
+        let font = Look.font(fontSize, .medium)
         let text = (title as NSString).size(withAttributes: [.font: font]).width
         // A truncating label cell needs 8 points more than its text.
         return (text + 9).rounded(.up) + 2 * padding + (icon ? iconWidth : 0)
@@ -232,20 +239,28 @@ final class PillButton: NSButton, FingerFollower {
 
     /// Title, symbol, or both side by side.
     func setContent(title: String, symbol name: String?, fontSize: CGFloat) {
-        withoutAnimation { symbol.contents = name.flatMap { whiteSymbol($0, size: fontSize) } }
-        label.font = .systemFont(ofSize: fontSize, weight: .medium)
+        sign = name.map { ($0, fontSize, .white) }
+        self.fontSize = fontSize
         label.stringValue = title
+        themeChanged()
+    }
+
+    func themeChanged() {
+        withoutAnimation { symbol.contents = sign.flatMap { symbolBitmap($0.name, size: $0.size, weight: .medium, colors: [$0.tint]) } }
+        label.font = Look.font(fontSize, .medium)
+        updateColor()
         needsLayout = true
     }
 
     private func updateColor() {
         withoutAnimation {
-            layer?.backgroundColor = (isHighlighted ? NSColor.pillPressed : fillColor).cgColor
+            layer?.backgroundColor = Look.fill(isHighlighted ? .pillPressed : fillColor).cgColor
         }
     }
 
     func setSymbol(_ name: String, label: String, tint: NSColor = .white) {
-        withoutAnimation { symbol.contents = symbolBitmap(name, size: 15, weight: .medium, colors: [tint]) }
+        sign = (name, 15, tint)
+        themeChanged()
         setAccessibilityLabel(label)
     }
 
@@ -274,10 +289,12 @@ final class PillButton: NSButton, FingerFollower {
 }
 
 /// Artwork, or a quiet note symbol on the track's own colour while there is none.
-final class ArtworkView: NSView {
-    private let symbol = SymbolLayer(ArtworkView.note)
+final class ArtworkView: NSView, Themed {
+    private let symbol = SymbolLayer(nil), radius: CGFloat
+    private var style: ArtworkStyle?
 
     init(cornerRadius: CGFloat) {
+        radius = cornerRadius
         super.init(frame: .zero)
         wantsLayer = true
         layer?.roundCorners(cornerRadius)
@@ -287,18 +304,27 @@ final class ArtworkView: NSView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private static let note = whiteSymbol("music.note", size: 13, weight: .semibold)
-
     override func layout() {
         super.layout()
         withoutAnimation { symbol.frame = bounds }
     }
 
-    func show(_ style: ArtworkStyle) {
+    func show(_ new: ArtworkStyle) {
+        style = new
+        themeChanged()
+    }
+
+    func themeChanged() {
+        guard let style else { return }
+        let isDots = Theme.isDots
         withoutAnimation {
-            layer?.contentsGravity = style.isIcon ? .resizeAspect : .resizeAspectFill
-            layer?.contents = style.thumbnail
-            layer?.backgroundColor = style.color.cgColor
+            layer?.contentsGravity = isDots ? .resize : style.isIcon ? .resizeAspect : .resizeAspectFill
+            layer?.magnificationFilter = isDots ? .nearest : .linear
+            layer?.contents = isDots ? style.thumbnail.flatMap { Dots.coarse($0, CGSize(width: 30, height: 30)) } : style.thumbnail
+            layer?.backgroundColor = Theme.hasTiles ? style.color.cgColor : nil
+            layer?.mask = isDots && style.thumbnail != nil ? Dots.mask() : nil
+            layer?.cornerRadius = isDots ? 0 : radius
+            symbol.contents = whiteSymbol("music.note", size: 13, weight: .semibold)
             symbol.isHidden = style.thumbnail != nil
         }
     }

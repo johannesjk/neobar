@@ -195,7 +195,9 @@ import Shared
                 $0.scaleBy(x: 0.7, y: 0.7)
             }
             let initials = form == .small ? tag?.initials : nil
-            if Theme.isPlain {
+            if Theme.isDots {
+                DotFigure.draw(pose, initials: initials, tint: tag?.color, in: $0)
+            } else if Theme.isPlain {
                 SparkFigure.draw(pose, initials: initials, tint: tag?.color, in: $0)
             } else {
                 PotFigure.draw(pose, tint: tag?.color, initials: initials, in: $0)

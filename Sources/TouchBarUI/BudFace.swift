@@ -28,15 +28,18 @@ import Shared
         c.setLineCap(.round)
         if let step, let level {
             c.setLineWidth(2.2)
+            // A ring of 28 lamps.
+            if Theme.isDots { c.setLineDash(phase: 0, lengths: [0.001, 13.4 * 2 * .pi / 28 - 0.001]) }
             c.setStrokeColor(rgb(1, 1, 1, 0.28))
             c.strokeEllipse(in: CGRect(x: -13.4, y: -13.4, width: 26.8, height: 26.8))
             c.setStrokeColor(level <= 20 ? low : cream)
             c.addArc(center: .zero, radius: 13.4, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi * max(0.02, min(1, CGFloat(step) / 25)), clockwise: true)
             c.strokePath()
+            c.setLineDash(phase: 0, lengths: [])
             c.scaleBy(x: scaleInRing, y: scaleInRing)
         }
         if !onlyRing {
-            if Theme.isPlain { PlainFaces.bud(c, mode) } else {
+            if Theme.isDots { lamps(c, mode) } else if Theme.isPlain { PlainFaces.bud(c, mode) } else {
                 bud(c)
                 face(c, mode)
             }
@@ -45,6 +48,22 @@ import Shared
         if drawn.count > 60 { drawn = [:] }
         drawn[key] = image
         return image
+    }
+
+    /// The mode shows in the middle: shut, open, half or crossed out.
+    private static func lamps(_ c: CGContext, _ mode: BudsState.Mode?) {
+        c.setFillColor(mode == nil ? CGColor(gray: 0.55, alpha: 1) : PlainFaces.white)
+        for (r, row) in Dots.map("bud")!.enumerated() { for (i, lamp) in row.enumerated() where lamp == "#" {
+            let x = i - 4, y = 4 - r, isMiddle = abs(x) <= 2 && abs(y) <= 2 && abs(x) + abs(y) < 4
+            let isDark = switch mode {
+            case .transparency: isMiddle
+            case .adaptive: isMiddle && x > 0
+            case .off: x == y && isMiddle
+            default: false
+            }
+            if !isDark { Dots.lamp(c, CGFloat(x) * 2.5, CGFloat(y) * 2.5, 2.5) }
+        } }
+        c.fillPath()
     }
 
     private static func bud(_ c: CGContext) {

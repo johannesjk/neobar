@@ -4,12 +4,23 @@ import AppKit
 public enum Theme: String, CaseIterable, Sendable {
     case playful   // little characters on bright keys
     case plain     // white symbols on graphite, colour only where it says something
+    case dots      // lamps on black, see `Dots`
 
     /// Read while drawing, on the main thread. After a change the views have to be told, see `themeChanged`.
     nonisolated(unsafe) public static var current = Theme.playful
-    public static var isPlain: Bool { current == .plain }
+    /// No characters: symbols and Claude's mark.
+    public static var isPlain: Bool { current != .playful }
+    /// Every element stands on a ground of its own. Without them everything is on black.
+    public static var hasTiles: Bool { current == .playful || current == .plain }
+    public static var isDots: Bool { current == .dots }
 
-    public var title: String { self == .playful ? "Verspielt" : "Schlicht" }
+    public var title: String {
+        switch self {
+        case .playful: "Verspielt"
+        case .plain: "Schlicht"
+        case .dots: "Punkte"
+        }
+    }
 }
 
 /// The mark on the Claude key of the plain theme. Claude's logo belongs to Anthropic and is not part of NeoBar:

@@ -3,7 +3,7 @@ import Shared
 
 /// One chip per project or per chat: which one it is and what is going on.
 /// Chips keep their places until the chats change or one needs an answer, so nothing moves under a finger.
-final class SessionsBarView: NSView {
+final class SessionsBarView: NSView, Themed {
     private struct Slot {
         var chip: ClaudeSessionChip
         var gone = false
@@ -27,7 +27,7 @@ final class SessionsBarView: NSView {
 
     private let limit: Int
     private let moreButton = PillButton(color: .clear)
-    private let more = NSTextField(labelWithString: "")
+    private let more = Label(13, .semibold, digits: true)
     private var slots: [Slot] = []
     private(set) var known: [ClaudeSessionChip] = []
     private var arrangedWidth: CGFloat = 0
@@ -41,7 +41,6 @@ final class SessionsBarView: NSView {
     init(limit: Int = 4) {
         self.limit = limit
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 30))
-        more.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         more.alignment = .center
         moreButton.addSubview(more)
         moreButton.setAccessibilityLabel("Alle Chats")
@@ -159,8 +158,13 @@ final class SessionsBarView: NSView {
         slot.button.isEnabled = opens && !slot.gone
         slot.button.fillColor = opens ? .pill : .infoOnly
         slot.button.alphaValue = slot.gone ? 0.35 : isForProjects && slot.chip.session.activity == .sleeping ? 0.6 : 1
-        slot.button.setOutline(slot.chip.session.activity == .waitingForUser && !slot.gone ? .systemOrange : nil)
+        slot.button.setOutline(Theme.hasTiles && slot.chip.session.activity == .waitingForUser && !slot.gone ? .systemOrange : nil)
         slot.button.setAccessibilityLabel(slot.face.spokenText)
+    }
+
+    func themeChanged() {
+        slots.forEach(show)
+        countHidden(known)
     }
 
     private func countHidden(_ chips: [ClaudeSessionChip]) {
@@ -168,7 +172,7 @@ final class SessionsBarView: NSView {
         let text = hidden.isEmpty ? "" : "+\(hidden.count)"
         if more.stringValue != text { more.stringValue = text; needsLayout = true }
         let urgent = hidden.contains { $0.session.activity == .waitingForUser }
-        more.textColor = urgent ? .systemOrange : .white
+        more.textColor = urgent ? Look.color(.waitingForUser) : .white
     }
 
     /// The chips by session, for a transition.
@@ -226,6 +230,7 @@ final class SessionChipFace: NSView {
     private let project = SessionChipFace.label(size: 12, weight: .semibold)
     private let title = SessionChipFace.label(size: 11, weight: .regular)
     private var activity: ClaudeActivity?
+    private var theme: Theme?
     private(set) var spokenText = ""
 
     init() {
@@ -240,23 +245,26 @@ final class SessionChipFace: NSView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private static func label(size: CGFloat, weight: NSFont.Weight) -> NSTextField {
-        let label = NSTextField(labelWithString: "")
-        label.font = .systemFont(ofSize: size, weight: weight)
-        label.textColor = .white
-        label.lineBreakMode = .byTruncatingTail
-        return label
+        Label(size, weight)
     }
 
     func show(_ chip: ClaudeSessionChip) {
         let color = ProjectColor.color(chip.colorIndex)
         let session = chip.session
         let look = SessionLook(session.activity)
-        if session.activity != activity {
+        if session.activity != activity || theme != Theme.current {
             activity = session.activity
-            withoutAnimation { mark.contents = look.bitmap(size: 13) }
+            theme = Theme.current
+            withoutAnimation { mark.contents = look.bitmap(size: 13, color: Theme.hasTiles ? nil : Look.color(session.activity)) }
+            needsLayout = true
         }
-        withoutAnimation { edge.backgroundColor = color.cgColor }
-        project.textColor = color
+        withoutAnimation {
+            edge.backgroundColor = color.cgColor
+            edge.isHidden = !Theme.hasTiles
+        }
+        project.textColor = Theme.hasTiles ? color : .white
+        let calls = session.activity == .waitingForUser || session.activity == .failed
+        title.textColor = Theme.hasTiles ? .white : calls ? Look.color(session.activity) : NSColor(white: 0.6, alpha: 1)
         let name = session.project.isEmpty ? "Claude" : session.project
         if project.stringValue != name { project.stringValue = name }
         let named = session.title.flatMap { $0.contains { !$0.isWhitespace } ? $0 : nil }
@@ -275,7 +283,14 @@ final class SessionChipFace: NSView {
             edge.frame = CGRect(x: 0, y: 0, width: 4, height: bounds.height)
             mark.frame = CGRect(x: 8, y: 0, width: 16, height: bounds.height)
         }
-        let x: CGFloat = 26, width = max(0, bounds.width - x - 4)
+        var x: CGFloat = 26
+        if Theme.isDots {
+            // Signs differ in width, the words follow them.
+            let wide = (mark.contents as! CGImage?).map { CGFloat($0.width) / 2 } ?? 0
+            withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: wide, height: bounds.height) }
+            x = wide + 10
+        }
+        let width = max(0, bounds.width - x - 4)
         if title.stringValue.isEmpty {
             project.frame = NSRect(x: x, y: ((bounds.height - 15) / 2).rounded(), width: width, height: 15)
         } else {

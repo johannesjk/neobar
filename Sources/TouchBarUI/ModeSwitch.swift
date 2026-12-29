@@ -4,7 +4,7 @@ import Shared
 
 /// The four noise modes in one row. The chosen one is wide and carries its name; its coloured ground runs to
 /// wherever the finger is, and only lifting the finger chooses.
-final class ModeSwitch: NSView, FingerFollower {
+final class ModeSwitch: NSView, FingerFollower, Themed {
     var onTouch: (() -> Void)?
     /// The finger passed on to another mode.
     var onTick: (() -> Void)?
@@ -20,7 +20,7 @@ final class ModeSwitch: NSView, FingerFollower {
 
     private let ground = CAGradientLayer()
     private var icons: [CALayer] = [], names: [CATextLayer] = [], nameWidths: [CGFloat] = []
-    private let hint = NSTextField(labelWithString: "Bud einsetzen, um den Modus zu ändern")
+    private let hint = Label(13, .medium, NSColor(white: 1, alpha: 0.6))
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 360, height: 30))
@@ -28,36 +28,27 @@ final class ModeSwitch: NSView, FingerFollower {
         wantsLayer = true
         layer?.roundCorners(10)
         layer?.masksToBounds = true
-        layer?.backgroundColor = NSColor.pill.cgColor
-        ground.colors = BudFace.choice
         ground.startPoint = CGPoint(x: 0, y: 0.5)
         ground.endPoint = CGPoint(x: 1, y: 0.5)
         ground.roundCorners(10)
         ground.opacity = 0
         layer?.addSublayer(ground)
-        let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         for mode in Self.modes {
             let icon = CALayer(), name = CATextLayer()
-            let image = whiteSymbol(mode.symbol, size: 15, weight: .semibold)
-            icon.contents = image
-            icon.bounds = CGRect(x: 0, y: 0, width: CGFloat(image?.width ?? 0) / 2, height: CGFloat(image?.height ?? 0) / 2)
             name.string = mode.title
-            name.font = font
             name.fontSize = 14
             name.contentsScale = 2
             name.foregroundColor = .white
             name.opacity = 0
-            nameWidths.append((mode.title as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 2)
             icons.append(icon)
             names.append(name)
             layer?.addSublayer(icon)
             layer?.addSublayer(name)
         }
-        hint.font = .systemFont(ofSize: 13, weight: .medium)
-        hint.textColor = NSColor(white: 1, alpha: 0.6)
+        hint.stringValue = "Bud einsetzen, um den Modus zu ändern"
         hint.alignment = .center
-        hint.lineBreakMode = .byTruncatingTail
         addSubview(hint)
+        themeChanged()
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)
         setAccessibilityLabel("Geräuschmodus")
@@ -73,7 +64,32 @@ final class ModeSwitch: NSView, FingerFollower {
         if touchID == nil { place(animated: animated) }
     }
 
-    func themeChanged() { withoutAnimation { ground.colors = BudFace.choice } }
+    func themeChanged() {
+        let font = Look.font(14, .semibold)
+        nameWidths = Self.modes.map { ($0.title as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 2 }
+        withoutAnimation {
+            layer?.cornerRadius = Look.radius(10)
+            ground.cornerRadius = Look.radius(10)
+            layer?.backgroundColor = Look.fill(.pill).cgColor
+            ground.colors = BudFace.choice
+            ground.mask = nil
+            if Theme.isDots {
+                // A row of lamps under the chosen mode.
+                ground.colors = [CGColor.white, CGColor.white]
+                let row = Dots.mask()
+                row.contents = Dots.columns(340) { _ in 1 }
+                ground.mask = row
+            }
+            for (i, mode) in Self.modes.enumerated() {
+                let image = whiteSymbol(mode.symbol, size: Theme.isDots ? 10 : 15, weight: .semibold)
+                icons[i].contents = image
+                icons[i].bounds = CGRect(x: 0, y: 0, width: CGFloat(image?.width ?? 0) / 2, height: CGFloat(image?.height ?? 0) / 2)
+                names[i].font = font
+                names[i].fontSize = font.pointSize
+            }
+        }
+        place(animated: false)
+    }
 
     override func layout() {
         super.layout()
