@@ -130,6 +130,25 @@ enum WeatherFace {
         }
     }
 
+    /// A calendar sheet in the same style.
+    static func calendar(_ c: CGContext) {
+        let sheet = CGRect(x: 7, y: 4, width: 20, height: 20)
+        c.saveGState()
+        c.addPath(CGPath(roundedRect: sheet, cornerWidth: 5, cornerHeight: 5, transform: nil))
+        c.clip()
+        c.setFillColor(CGColor(gray: 0.98, alpha: 1)); c.fill(sheet)
+        c.setFillColor(CGColor(srgbRed: 1, green: 0.42, blue: 0.36, alpha: 1)); c.fill(CGRect(x: 7, y: 18, width: 20, height: 6))
+        c.restoreGState()
+        c.setStrokeColor(CGColor(gray: 0.98, alpha: 1)); c.setLineWidth(2)
+        for x in [12.5, 21.5] { c.move(to: CGPoint(x: x, y: 21.5)); c.addLine(to: CGPoint(x: x, y: 26)) }
+        c.strokePath()
+        c.setFillColor(ink); c.setStrokeColor(ink); c.setLineWidth(1.3)
+        for x in [13.6, 20.4] { c.fillEllipse(in: CGRect(x: x - 1.2, y: 11.6, width: 2.4, height: 2.4)) }
+        c.move(to: CGPoint(x: 15, y: 9.6))
+        c.addQuadCurve(to: CGPoint(x: 19, y: 9.6), control: CGPoint(x: 17, y: 7.4))
+        c.strokePath()
+    }
+
     private static let ink = CGColor(srgbRed: 0.16, green: 0.16, blue: 0.24, alpha: 1)
 }
 

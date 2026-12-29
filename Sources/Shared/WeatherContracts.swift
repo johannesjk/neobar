@@ -54,3 +54,12 @@ public struct LowBattery: Equatable, Sendable {
     public var minutesLeft: Int?
     public init(percent: Int, minutesLeft: Int?) { self.percent = percent; self.minutesLeft = minutesLeft }
 }
+
+/// The next appointment, shown in place of the weather shortly before it starts. Stays on this Mac.
+public struct Appointment: Equatable, Sendable {
+    public var title: String
+    public var start: Date
+    /// Opens it in Apple's calendar.
+    public var link: URL?
+    public init(title: String, start: Date, link: URL?) { self.title = title; self.start = start; self.link = link }
+}

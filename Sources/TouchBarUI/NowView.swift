@@ -2,7 +2,8 @@ import AppKit
 import QuartzCore
 import Shared
 
-/// What matters while Claude is not in front: the time and the weather, or the battery once it runs low.
+/// What matters while Claude is not in front: the time and the weather, an appointment that is about to start,
+/// or the battery once it runs low.
 /// Wakes once a minute for the clock, and only while it can be seen.
 final class NowView: NSView {
     static let wide: CGFloat = 246
@@ -22,6 +23,7 @@ final class NowView: NSView {
     }
     private(set) var forecast: Forecast?
     private var battery: LowBattery?
+    private(set) var appointment: Appointment?
 
     private let ground = CAGradientLayer()
     private let icon = WeatherIcon()
@@ -77,12 +79,31 @@ final class NowView: NSView {
     func show(_ new: LowBattery?) {
         guard new != battery else { return }
         battery = new
+        soften()
         showContent()
+    }
+
+    func show(_ new: Appointment?) {
+        guard new != appointment else { return }
+        let arrives = appointment == nil && new != nil
+        appointment = new
+        soften()
+        showContent()
+        // A little hop, so that it is noticed.
+        if arrives, window != nil, !isHidden, !Motion.isReduced { Motion.follow(pile, "position.y", by: 12, .spring(stiffness: 160, damping: 8)) }
+    }
+
+    /// The next content fades in over the old one.
+    private func soften() {
+        guard window != nil, !isHidden else { return }
+        let fade = CATransition()
+        fade.duration = 0.3
+        layer?.add(fade, forKey: "content")
     }
 
     /// A few seconds of life in the little picture.
     func play() {
-        guard window != nil, !isHidden, battery == nil, forecast != nil, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        guard window != nil, !isHidden, battery == nil, appointment == nil, forecast != nil, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         icon.play()
     }
 
@@ -91,9 +112,14 @@ final class NowView: NSView {
         time.stringValue = now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Self.german))
         date.stringValue = now.formatted(.dateTime.weekday(.abbreviated).day().month(.defaultDigits).locale(Self.german))
         var colors = [CGColor(gray: 0.24, alpha: 1), CGColor(gray: 0.30, alpha: 1)]
-        icon.isHidden = battery != nil || forecast == nil
-        pile.isHidden = !icon.isHidden
-        if let battery {
+        withoutAnimation { icon.isHidden = battery != nil || appointment != nil || forecast == nil; pile.isHidden = !icon.isHidden }
+        if let appointment {
+            colors = [CGColor(srgbRed: 0.42, green: 0.16, blue: 0.62, alpha: 1), CGColor(srgbRed: 0.80, green: 0.26, blue: 0.52, alpha: 1)]
+            pile.contents = WeatherFace.picture(WeatherFace.calendar)
+            let title = appointment.title.isEmpty ? "Termin" : appointment.title
+            main.stringValue = isNarrow ? Self.countdown(appointment.start, now: now, short: true) : title
+            more.stringValue = Self.countdown(appointment.start, now: now, short: false)
+        } else if let battery {
             colors = [CGColor(srgbRed: 0.62, green: 0.13, blue: 0.16, alpha: 1), CGColor(srgbRed: 0.86, green: 0.30, blue: 0.22, alpha: 1)]
             pile.contents = whiteSymbol("battery.25percent", size: 17)
             main.stringValue = "\(battery.percent) % Akku"
@@ -124,6 +150,15 @@ final class NowView: NSView {
             return "\(start.sky == .snow ? "Schnee" : "Regen") ab \(clock(start))"
         }
         return "\(degrees(forecast.low)) bis \(degrees(forecast.high))"
+    }
+
+    /// Whole minutes, as a clock without seconds shows them.
+    static func countdown(_ start: Date, now: Date, short: Bool) -> String {
+        let minutes = Int((start.timeIntervalSince(now) / 60).rounded(.up))
+        if minutes == 0 || short && minutes < 0 { return "jetzt" }
+        if minutes < 0 { return "läuft seit \(-minutes) Min." }
+        if short { return "\(minutes) Min" }
+        return "in \(minutes) Min., \(start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(german)))"
     }
 
     static func degrees(_ value: Double) -> String { "\(Int(value.rounded()))°" }

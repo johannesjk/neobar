@@ -13,6 +13,8 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 - **Kamera:** Öffnet die Screenshot-Leiste von macOS.
 - **Projekte:** Links steht eine Taste je Claude-Projekt, in dem auf diesem Mac eine Claude-Code-Sitzung läuft. Arbeitende stehen vorne, wartende sind größer. Hat ein Projekt mehrere Chats, zeigt ein Tipp diese, sonst soll er den Chat direkt öffnen (noch ungetestet). Arbeitet nichts, stehen dort deine Limits. Chats ohne Projekt tragen den Namen ihres Ordners. Sitzungen in der Cloud oder auf anderen Rechnern erscheinen nicht.
 - **Uhrzeit und Wetter:** Ist die Claude-App nicht im Vordergrund, steht links statt der Projekte die Uhrzeit mit dem Wetter. Ein Tipp zeigt die nächsten Stunden. Projekte, die auf dich warten, bleiben daneben sichtbar. Bei niedrigem Akku steht dort die Restzeit. Den Ort legst du im Menü fest. Das Wetter kommt von [Open-Meteo.com](https://open-meteo.com), abgefragt höchstens alle 30 Minuten und nur solange es zu sehen ist. Übertragen werden der eingegebene Ortsname und auf etwa zehn Kilometer gerundete Koordinaten.
+- **Termine:** Ab 30 Minuten vor einem Termin steht dort ein Countdown statt des Wetters, bis fünf Minuten nach Beginn. Ein Tipp öffnet den Termin in Apples Kalender. Im Menü einschalten, macOS fragt dann nach dem Kalenderzugriff. Die Termine bleiben auf deinem Mac.
+- **Autostart:** „Beim Anmelden starten“ im Menü.
 - **Apples Tasten:** Helligkeit, Lautstärke und Screenshot von Apple lassen sich im Menü ausblenden. Beim Beenden holt NeoBar sie zurück.
 - **Vibration:** Der Motor im Trackpad klickt beim Antippen. Im Menü abschaltbar.
 - **Nutzung:** Zeigt, wie viel deiner Claude-Limits verbraucht ist. Braucht das Zusatzmodul unten.
@@ -34,7 +36,7 @@ open build/NeoBar.app
 
 NeoBar sitzt oben in der Menüleiste, dort findest du alle Einstellungen.
 
-**Freigaben:** Wortvorschläge und Stopp brauchen die Bedienungshilfen. Die Wiedergabetasten und das Cover aus Apple Music brauchen die Automation. Nach jedem Neubau musst du beides erneut erlauben.
+**Freigaben:** Wortvorschläge und Stopp brauchen die Bedienungshilfen. Die Wiedergabetasten und das Cover aus Apple Music brauchen die Automation. Der Countdown braucht den Kalender. macOS bindet Freigaben an die Signatur: Liegt ein Codesignatur-Zertifikat namens „NeoBar“ im Schlüsselbund (ein selbst erstelltes genügt), überstehen sie einen Neubau. Ohne Zertifikat musst du sie danach erneut erlauben.
 
 **Nutzungszahlen (optional):** `Tools/claude-hooks/install.sh` legt ein Modul in `~/.claude/skills/touchbar-usage` an. Es läuft in jeder neuen Claude-Code-Sitzung mit und schreibt nur die gemeldete Auslastung in eine lokale Datei. Entfernen: `Tools/claude-hooks/uninstall.sh`.
 

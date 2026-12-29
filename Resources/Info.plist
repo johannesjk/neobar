@@ -5,9 +5,10 @@
 <key>CFBundleName</key><string>NeoBar</string>
 <key>CFBundleExecutable</key><string>NeoBar</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>NeoBar zeigt kurz vor einem Termin einen Countdown auf der Touch Bar. Die Termine bleiben auf diesem Mac.</string>
 <key>NSAppleEventsUsageDescription</key><string>NeoBar zeigt Titel und Cover aus Spotify und Musik an und steuert die Wiedergabe, wenn du eine Taste antippst.</string>
 </dict></plist>

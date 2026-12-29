@@ -8,6 +8,8 @@ import Shared
 @preconcurrency import SuggestionEngine
 import TextMonitor
 import TouchBarUI
+import Agenda
+import ServiceManagement
 import Weather
 
 @MainActor
@@ -22,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let notices = ProjectNotices()
     private let weather = WeatherMonitor()
     private let battery = BatteryMonitor()
+    private let agenda = AgendaMonitor()
     private var sessions: [ClaudeSessionInfo] = []
     private let queue = DispatchQueue(label: "touchbar.suggestions", qos: .userInteractive)
     private let defaults = UserDefaults.standard
@@ -97,6 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         weather.place = weatherPlace
         battery.onLow = { [weak self] in self?.presenter.showBattery($0) }
         battery.start()
+        agenda.onNext = { [weak self] in self?.presenter.showAppointment($0) }
+        presenter.onAppointment = { if let link = $0.link { NSWorkspace.shared.open(link) } }
+        if showsAppointments { startAgenda() }
+        if CommandLine.arguments.contains("--start-at-login") { setLoginStart(true) }
 
         music.onChange = { [weak self] info in self?.presenter.showNowPlaying(info) }
         music.onArtwork = { [weak self] image in self?.presenter.setArtwork(image) }
@@ -158,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         monitor.stop()
         music.stop()
         battery.stop()
+        agenda.stop()
         claudeStatus.stop()
         TrackpadHaptics.shared.release()
         presenter.uninstall()
@@ -172,6 +180,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private static let claudeID = "com.anthropic.claudefordesktop"
+
+    // MARK: Appointments
+
+    private var showsAppointments: Bool {
+        get { defaults.bool(forKey: "showsAppointments") }
+        set { defaults.set(newValue, forKey: "showsAppointments") }
+    }
+
+    @objc private func toggleAppointments() {
+        if showsAppointments, AgendaMonitor.isAllowed {
+            showsAppointments = false
+            agenda.stop()
+            return
+        }
+        showsAppointments = true
+        if !AgendaMonitor.isAllowed, !AgendaMonitor.isUndecided {
+            // Once refused, only the system settings can change it.
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+        }
+        startAgenda()
+    }
+
+    /// The first time, macOS asks for permission.
+    private func startAgenda() {
+        guard AgendaMonitor.isUndecided else { return agenda.start() }
+        Task { [weak self] in
+            guard let self, await self.agenda.requestAccess() else { return }
+            self.agenda.start()
+        }
+    }
+
+    // MARK: Start at login
+
+    private func setLoginStart(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch { NSLog("NeoBar: start at login could not be changed: %@", error.localizedDescription) }
+        // Switched off in the system settings, it can only be allowed there.
+        if on, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
+
+    @objc private func toggleLoginStart() { setLoginStart(SMAppService.mainApp.status != .enabled) }
 
     // MARK: Weather
 
@@ -311,6 +361,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 .state = ControlStripLayout.isCompact ? .on : .off
         }
         add(menu, "Wetter-Ort: \(weatherPlace?.name ?? "keiner") …", #selector(choosePlace))
+        add(menu, "Countdown für Termine", #selector(toggleAppointments)).state = showsAppointments && AgendaMonitor.isAllowed ? .on : .off
+        add(menu, "Beim Anmelden starten", #selector(toggleLoginStart)).state = SMAppService.mainApp.status == .enabled ? .on : .off
         add(menu, "Musiksteuerung erlauben …", #selector(allowMusic))
         menu.addItem(.separator())
         add(menu, "Beenden und Touch Bar zurückgeben", #selector(quit))

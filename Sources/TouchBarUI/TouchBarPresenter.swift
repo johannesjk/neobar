@@ -30,6 +30,7 @@ public enum TouchFeedback: Sendable {
 
     /// Without Claude in front, time and weather take the place of the projects.
     public var isClaudeInFront = true { didSet { if isClaudeInFront != oldValue { homeView?.setClaudeInFront(isClaudeInFront); updateLive() } } }
+    public var onAppointment: ((Appointment) -> Void)?
     /// Every minute while the weather can be seen.
     public var onWeatherSeen: (() -> Void)?
 
@@ -54,6 +55,7 @@ public enum TouchFeedback: Sendable {
     private var artwork: ArtworkStyle?
     private var forecast: Forecast?
     private var battery: LowBattery?
+    private var appointment: Appointment?
     /// Player whose icon stands in for missing artwork; nil while real artwork shows.
     private var iconBundleID: String?
     private var companion: NSView?
@@ -223,6 +225,11 @@ public enum TouchFeedback: Sendable {
     public func showForecast(_ new: Forecast?) {
         forecast = new
         homeView?.show(new)
+    }
+
+    public func showAppointment(_ new: Appointment?) {
+        appointment = new
+        homeView?.now.show(new)
     }
 
     public func showBattery(_ new: LowBattery?) {
@@ -405,6 +412,8 @@ public enum TouchFeedback: Sendable {
         view.setClaudeInFront(isClaudeInFront)
         view.show(forecast)
         view.now.show(battery)
+        view.now.show(appointment)
+        view.onAppointment = { [weak self] in self?.onAppointment?($0) }
         homeView = view
         return view
     }

@@ -26,6 +26,7 @@ final class HomeBarView: NSView {
     private let meters = UsageMetersView()
     /// Time and weather, while Claude is not in front.
     let now = NowView()
+    var onAppointment: ((Appointment) -> Void)?
     private let hours = HoursView()
     private(set) var isHoursOpen = false
     private(set) var isClaudeInFront = true
@@ -68,7 +69,10 @@ final class HomeBarView: NSView {
         ([sessions, usage, now, card, brightness, volume, camera] + bars + [overview, noChats, app, hours, back]).forEach(addSubview)
         now.isHidden = true
         now.onTouch = { [weak self] in self?.onTouch?() }
-        now.onTap = { [weak self] in self?.showHours(true) }
+        now.onTap = { [weak self] in
+            guard let self else { return }
+            if let appointment = self.now.appointment { self.onAppointment?(appointment) } else { self.showHours(true) }
+        }
         hours.alphaValue = 0
         hours.isHidden = true
         wantsLayer = true
