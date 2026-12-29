@@ -1,12 +1,58 @@
 import AppKit
 
-/// One running Claude session. Metadata only, never conversation text.
+/// One running Claude session. Metadata only, never conversation text. Kept in memory only.
 public struct ClaudeSessionInfo: Equatable, Sendable, Identifiable {
     public var id: String
     public var activity: ClaudeActivity
     public var lastChange: Date
-    public init(id: String, activity: ClaudeActivity, lastChange: Date) {
+    /// Name of the project folder, e.g. "KI-Werkstatt".
+    public var project: String
+    /// Title of the chat, nil until it has one.
+    public var title: String?
+    /// The desktop app's own id ("local_…"). Without it a tap cannot open the chat.
+    public var hostSessionID: String?
+    public init(id: String, activity: ClaudeActivity, lastChange: Date,
+                project: String = "", title: String? = nil, hostSessionID: String? = nil) {
         self.id = id; self.activity = activity; self.lastChange = lastChange
+        self.project = project; self.title = title; self.hostSessionID = hostSessionID
+    }
+}
+
+/// Every project keeps one colour, in the figure and on the chips.
+public enum ProjectColor {
+    /// Well apart on black; no red, amber or grey, which stand for states.
+    public static let palette: [NSColor] = [
+        NSColor(srgbRed: 0.36, green: 0.68, blue: 1.00, alpha: 1),
+        NSColor(srgbRed: 0.42, green: 0.85, blue: 0.47, alpha: 1),
+        NSColor(srgbRed: 0.76, green: 0.55, blue: 1.00, alpha: 1),
+        NSColor(srgbRed: 0.24, green: 0.84, blue: 0.80, alpha: 1),
+        NSColor(srgbRed: 1.00, green: 0.56, blue: 0.78, alpha: 1),
+        NSColor(srgbRed: 0.80, green: 0.88, blue: 0.36, alpha: 1),
+    ]
+    /// Index into `palette`; the caller hands out free colours first and remembers them.
+    public static func color(_ index: Int) -> NSColor { palette[abs(index) % palette.count] }
+}
+
+/// What the figure announces when a session changes.
+public struct ClaudeNotice: Equatable, Sendable {
+    public var project: String
+    public var colorIndex: Int
+    public var activity: ClaudeActivity
+    /// Stays until replaced or cleared; otherwise the figure drops it after a few seconds.
+    public var staysVisible: Bool
+    public init(project: String, colorIndex: Int, activity: ClaudeActivity, staysVisible: Bool) {
+        self.project = project; self.colorIndex = colorIndex
+        self.activity = activity; self.staysVisible = staysVisible
+    }
+}
+
+/// A session as the bar shows it.
+public struct ClaudeSessionChip: Equatable, Sendable, Identifiable {
+    public var session: ClaudeSessionInfo
+    public var colorIndex: Int
+    public var id: String { session.id }
+    public init(session: ClaudeSessionInfo, colorIndex: Int) {
+        self.session = session; self.colorIndex = colorIndex
     }
 }
 

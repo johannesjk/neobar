@@ -2,6 +2,7 @@ import AppKit
 
 extension NSColor {
     static let pill = NSColor(white: 0.20, alpha: 1)
+    static let infoOnly = NSColor(white: 0.09, alpha: 1)
     static let pillStrong = NSColor(white: 0.31, alpha: 1)
     static let pillPressed = NSColor(white: 0.48, alpha: 1)
     static let stopFill = NSColor(srgbRed: 0.30, green: 0.07, blue: 0.07, alpha: 1)
@@ -82,7 +83,7 @@ final class TouchSensor: NSGestureRecognizer {
 /// Flat rounded button. Its size never depends on its content, so a new title
 /// redraws only this button and moves nothing.
 final class PillButton: NSButton {
-    private let normalColor: NSColor
+    var fillColor: NSColor { didSet { if fillColor != oldValue { updateColor() } } }
     private let symbol = SymbolLayer(nil)
     private let label = NSTextField(labelWithString: "")
     var onPress: (() -> Void)?
@@ -90,7 +91,7 @@ final class PillButton: NSButton {
     var onTouch: (() -> Void)?
 
     init(color: NSColor) {
-        normalColor = color
+        fillColor = color
         super.init(frame: .zero)
         title = ""
         isBordered = false
@@ -163,13 +164,20 @@ final class PillButton: NSButton {
 
     private func updateColor() {
         withoutAnimation {
-            layer?.backgroundColor = (isHighlighted ? NSColor.pillPressed : normalColor).cgColor
+            layer?.backgroundColor = (isHighlighted ? NSColor.pillPressed : fillColor).cgColor
         }
     }
 
     func setSymbol(_ name: String, label: String) {
         withoutAnimation { symbol.contents = whiteSymbol(name, size: 15) }
         setAccessibilityLabel(label)
+    }
+
+    func setOutline(_ color: NSColor?) {
+        withoutAnimation {
+            layer?.borderWidth = color == nil ? 0 : 1.5
+            layer?.borderColor = color?.cgColor
+        }
     }
 
     func setAvailable(_ available: Bool) {

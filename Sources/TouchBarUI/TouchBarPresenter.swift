@@ -17,6 +17,8 @@ public enum TouchFeedback: Sendable {
     public var onPrevious: (() -> Void)?
     /// Gets the id of the tapped action. Only ever called by a tap.
     public var onClaudeAction: ((String) -> Void)?
+    /// Gets the id of the tapped session. Only sessions with a host session can be tapped.
+    public var onSession: ((String) -> Void)?
     /// For haptic feedback. Only real touches cause it, never updates.
     public var onTouch: ((TouchFeedback) -> Void)?
 
@@ -24,7 +26,7 @@ public enum TouchFeedback: Sendable {
     public static var isSupported: Bool { TBBridge.isSupported }
     public var isSupported: Bool { Self.isSupported }
 
-    enum Bar { case suggestions, layout, music, claude }
+    enum Bar { case suggestions, layout, sessions, music, claude }
 
     private static let trayID = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.claude")
     /// Must not equal trayID, see TBBridge.present.
@@ -33,10 +35,15 @@ public enum TouchFeedback: Sendable {
 
     // State
     private var words: [String] = []
+    /// Runs while the suggestions bar stays up without words.
+    private var hold: Timer?
     private var layoutOpen = false
     private var musicOpen = false
     private var claudeActions: [ClaudeAction] = []
-    private var claudeSessions: [ClaudeSessionInfo] = []
+    private var chips: [ClaudeSessionChip] = []
+    private var sessionsOpen = false
+    /// The order is chosen once per opening.
+    private var sessionsNeedOrder = false
     /// Closed by the user; holds until the actions go away, that is until Claude leaves the front.
     private var claudeClosed = false
     private var track: NowPlayingInfo?
@@ -49,6 +56,7 @@ public enum TouchFeedback: Sendable {
     // What is on the bar. At most one of our bars at a time.
     private var trayItem: NSCustomTouchBarItem?
     private var slotKeeper: SlotKeeper?
+    private var stripWatcher: StripWatcher?
     private var strip: StripView?
     private var presented: Bar?
 
@@ -59,6 +67,7 @@ public enum TouchFeedback: Sendable {
     private var transportButtons: [PillButton] = []
     private var musicView: MusicView?
     private var claudeView: ClaudeBarView?
+    private var sessionsView: SessionsBarView?
 
     public init() {}
 
@@ -67,7 +76,7 @@ public enum TouchFeedback: Sendable {
     public func install() {
         guard isSupported, trayItem == nil else { return }
         let view = StripView()
-        view.claude.onTap = { [weak self] in self?.onClaude?() }
+        view.claude.onTap = { [weak self] in self?.figureTapped() }
         view.claude.onLongPress = { [weak self] in self?.longPressed() }
         view.music.onTap = { [weak self] in self?.toggleMusic() }
         view.music.onLongPress = { [weak self] in self?.longPressed() }
@@ -83,6 +92,15 @@ public enum TouchFeedback: Sendable {
         }
         keeper.start()
         slotKeeper = keeper
+        let watcher = StripWatcher { [weak self] in
+            guard let self, let item = self.trayItem else { return }
+            // The new ControlStrip does not know our item, so register it from scratch.
+            _ = TBBridge.removeTrayItem(item)
+            _ = TBBridge.addTrayItem(item)
+            self.slotKeeper?.claimSoon()
+        }
+        watcher.start()
+        stripWatcher = watcher
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(displaySleeps),
                            name: NSWorkspace.screensDidSleepNotification, object: nil)
@@ -103,11 +121,15 @@ public enum TouchFeedback: Sendable {
     public func uninstall() {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         displayAsleep = false
+        endHold()
         words = []
         layoutOpen = false
         musicOpen = false
+        sessionsOpen = false
         slotKeeper?.stop()
         slotKeeper = nil
+        stripWatcher?.stop()
+        stripWatcher = nil
         let item = trayItem
         trayItem = nil
         refresh() // without a tray item no bar is wanted
@@ -119,15 +141,37 @@ public enum TouchFeedback: Sendable {
         transportButtons = []
         musicView = nil
         claudeView = nil
+        sessionsView = nil
     }
 
     // MARK: Suggestions and layout
 
     public func showSuggestions(_ words: [String]) {
         let next = Array(words.filter { !$0.isEmpty }.prefix(Self.slots))
-        guard next != self.words else { return }
+        guard next != self.words || hold != nil else { return }
+        endHold()
         self.words = next
         refresh()
+    }
+
+    /// No words right now, but the user is still typing: blanks the slots and closes the bar only
+    /// after a second. Taking a bar down and up again for every other letter flickers and costs power.
+    public func holdSuggestions() {
+        guard presented == .suggestions else { return showSuggestions([]) }
+        words = []
+        hold?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showSuggestions([]) }
+        }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        hold = timer
+        refresh()
+    }
+
+    private func endHold() {
+        hold?.invalidate()
+        hold = nil
     }
 
     public func showLayout() {
@@ -188,11 +232,12 @@ public enum TouchFeedback: Sendable {
         musicView?.show(artwork)
     }
 
-    /// Opens the large display, also when the layout bar is in front of it.
+    /// Opens the large display, also when another bar the user opened is in front of it.
     private func toggleMusic() {
         guard track != nil else { return }
-        musicOpen = layoutOpen || !musicOpen
+        musicOpen = layoutOpen || sessionsOpen || !musicOpen
         layoutOpen = false
+        sessionsOpen = false
         refresh()
     }
 
@@ -211,11 +256,40 @@ public enum TouchFeedback: Sendable {
         refresh()
     }
 
-    /// One mark per session, shown at the end of the Claude bar.
-    public func showSessions(_ sessions: [ClaudeSessionInfo]) {
-        guard sessions != claudeSessions else { return }
-        claudeSessions = sessions
-        if presented == .claude { claudeView?.show(sessions) }
+    // MARK: Sessions
+
+    /// Sessions for the sessions bar and for the marks in the Claude bar. Does not open a bar.
+    public func showSessionChips(_ chips: [ClaudeSessionChip]) {
+        guard chips != self.chips else { return }
+        self.chips = chips
+        if chips.isEmpty { sessionsOpen = false }
+        refresh()
+    }
+
+    /// Does nothing while there are no sessions.
+    public func openSessions() {
+        guard !chips.isEmpty, !sessionsOpen || layoutOpen else { return }
+        layoutOpen = false
+        sessionsOpen = true
+        sessionsNeedOrder = true
+        refresh()
+    }
+
+    public func closeSessions() {
+        guard sessionsOpen else { return }
+        sessionsOpen = false
+        refresh()
+    }
+
+    /// Sessions if something is going on, otherwise the Claude app. A second tap closes the sessions.
+    func figureTapped() {
+        if sessionsOpen, !layoutOpen {
+            closeSessions()
+        } else if chips.contains(where: { $0.session.activity != .sleeping }) {
+            openSessions()
+        } else {
+            onClaude?()
+        }
     }
 
     func closeClaude() {
@@ -241,8 +315,9 @@ public enum TouchFeedback: Sendable {
     /// Suggestions first, then a bar the user opened, then the Claude bar, which opens by itself.
     /// nil: the front app has the space.
     var choice: Bar? {
-        if !words.isEmpty { return .suggestions }
+        if !words.isEmpty || hold != nil { return .suggestions }
         if layoutOpen { return .layout }
+        if sessionsOpen, !chips.isEmpty { return .sessions }
         if musicOpen, track != nil { return .music }
         if !claudeActions.isEmpty, !claudeClosed { return .claude }
         return nil
@@ -265,7 +340,10 @@ public enum TouchFeedback: Sendable {
             if let track { musicView?.show(track) }
         case .claude:
             claudeView?.show(claudeActions)
-            claudeView?.show(claudeSessions)
+            claudeView?.show(chips)
+        case .sessions:
+            if sessionsNeedOrder { sessionsView?.arrange(chips) } else { sessionsView?.update(chips) }
+            sessionsNeedOrder = false
         case nil:
             break
         }
@@ -288,6 +366,7 @@ public enum TouchFeedback: Sendable {
         case .layout: content = makeLayout()
         case .music: content = makeMusic()
         case .claude: content = makeClaude()
+        case .sessions: content = makeSessions()
         }
         let id = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.\(kind)")
         if let row = content as? NSStackView {
@@ -333,6 +412,23 @@ public enum TouchFeedback: Sendable {
         view.onAction = { [weak self] id in self?.onClaudeAction?(id) }
         view.onTouch = { [weak self] in self?.onTouch?(.press) }
         claudeView = view
+        return view
+    }
+
+    private func makeSessions() -> NSView {
+        let view = SessionsBarView()
+        view.close.onPress = { [weak self] in self?.closeSessions() }
+        // Both bring Claude to the front, so the bar has done its job.
+        view.app.onPress = { [weak self] in
+            self?.closeSessions()
+            self?.onClaude?()
+        }
+        view.onSession = { [weak self] id in
+            self?.closeSessions()
+            self?.onSession?(id)
+        }
+        view.onTouch = { [weak self] in self?.onTouch?(.press) }
+        sessionsView = view
         return view
     }
 

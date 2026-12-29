@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// The status fields of one `~/.claude/sessions/<pid>.json`. Name, folder and sockets are not decoded.
+/// The status fields of one `~/.claude/sessions/<pid>.json`. Keys and sockets are not decoded.
 struct RegistryEntry {
     struct Identity: Equatable {
         var pid: Int32
@@ -14,6 +14,12 @@ struct RegistryEntry {
     /// `busy`, `waiting` or `idle`, the words of `claude agents --json`.
     var status: String
     var statusChangedAt: Date?
+    /// Name of the project folder.
+    var project: String
+    /// Only a name somebody chose; a derived one says less than the folder.
+    var chosenName: String?
+    /// The desktop app's own id of the chat; nil for terminal sessions.
+    var hostSessionID: String?
 
     private struct File: Decodable {
         var pid: Int32
@@ -22,6 +28,10 @@ struct RegistryEntry {
         var procStart: String?
         var status: String?
         var statusUpdatedAt: Double?
+        var cwd: String?
+        var name: String?
+        var nameSource: String?
+        var hostSessionId: String?
     }
 
     static func isRegistryFile(_ name: String) -> Bool {
@@ -35,6 +45,16 @@ struct RegistryEntry {
                             startedAt: file.startedAt ?? 0, processStart: file.procStart)
         status = file.status ?? "idle"
         statusChangedAt = file.statusUpdatedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+        hostSessionID = file.hostSessionId.flatMap { $0.isEmpty ? nil : $0 }
+        project = Self.project(of: file.cwd ?? "")
+        // Without a source nobody can tell; treat it as derived.
+        chosenName = (file.nameSource ?? "derived") == "derived" ? nil : ChatTitle.clean(file.name)
+    }
+
+    /// A worktree under `<project>/.claude/worktrees/` counts as its project.
+    static func project(of folder: String) -> String {
+        let main = folder.range(of: "/.claude/worktrees/").map { String(folder[..<$0.lowerBound]) } ?? folder
+        return (main as NSString).lastPathComponent
     }
 }
 

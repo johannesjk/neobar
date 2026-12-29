@@ -18,6 +18,12 @@ final class StatusEngine: @unchecked Sendable {
     private final class Session {
         let entry: RegistryEntry.Identity
         var status = ""
+        var project = ""
+        /// In memory only, never logged.
+        var title = ChatTitle()
+        var chosenName: String?
+        var hostSessionID: String?
+        var isTitleSearched = false
         var activity = ClaudeActivity.sleeping
         var lastChange: Date
         var exitSource: DispatchSourceProcess?
@@ -87,6 +93,8 @@ final class StatusEngine: @unchecked Sendable {
                 session.tail?.stop(); session.tail = nil
                 session.fallback?.cancel(); session.fallback = nil
                 session.linger?.cancel(); session.linger = nil
+                // A title may be written meanwhile.
+                session.isTitleSearched = false
             }
         }
     }
@@ -195,6 +203,14 @@ final class StatusEngine: @unchecked Sendable {
             watchExit(of: session)
         }
 
+        session.project = entry.project
+        session.chosenName = entry.chosenName
+        session.hostSessionID = entry.hostSessionID
+        if !session.isTitleSearched, let url = transcript(of: entry.identity.sessionID) {
+            session.isTitleSearched = true
+            session.title.merge(ChatTitle.search(url))
+        }
+
         let previous = session.status
         if entry.status != "busy" { session.linger?.cancel(); session.linger = nil }
         session.status = entry.status
@@ -211,6 +227,7 @@ final class StatusEngine: @unchecked Sendable {
             // The turn may have ended while the display slept, with nothing attached.
             if wasActive, session.tail == nil { attachTail(to: session) }
             let hasFailed = session.tail?.finish() ?? false
+            if let tail = session.tail { session.title.merge(tail.title) }
             session.tail?.stop(); session.tail = nil
             if wasActive {
                 settle(session, as: hasFailed ? .failed : .finished)
@@ -267,9 +284,13 @@ final class StatusEngine: @unchecked Sendable {
             return
         }
         session.tail = TranscriptTail(url: url, queue: queue) { [weak self, weak session] in
-            guard let self, let session, session.status == "busy" else { return }
-            self.toolChanged(in: session)
+            guard let self, let session, let tail = session.tail else { return }
+            session.title.merge(tail.title)
+            if session.status == "busy" { self.toolChanged(in: session) }
+            self.publishSessions()
         }
+        // The first read already ran while the tail was being made.
+        if let tail = session.tail { session.title.merge(tail.title) }
     }
 
     private func toolChanged(in session: Session) {
@@ -279,6 +300,7 @@ final class StatusEngine: @unchecked Sendable {
             publishSessions()
             return
         }
+        guard session.activity == .usingTool else { return }
         let item = DispatchWorkItem { [weak self, weak session] in
             guard let self, let session, session.status == "busy" else { return }
             session.linger = nil
@@ -300,7 +322,11 @@ final class StatusEngine: @unchecked Sendable {
     private func publishSessions() {
         let list = sessions.values
             .sorted { ($0.entry.startedAt, $0.entry.pid) < ($1.entry.startedAt, $1.entry.pid) }
-            .map { ClaudeSessionInfo(id: $0.entry.sessionID, activity: $0.activity, lastChange: $0.lastChange) }
+            .map {
+                ClaudeSessionInfo(id: $0.entry.sessionID, activity: $0.activity, lastChange: $0.lastChange,
+                                  project: $0.project, title: $0.title.text ?? $0.chosenName,
+                                  hostSessionID: $0.hostSessionID)
+            }
         if list != sentSessions {
             sentSessions = list
             report?(.sessions(list))

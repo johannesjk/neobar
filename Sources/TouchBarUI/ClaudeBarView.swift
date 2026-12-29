@@ -43,8 +43,7 @@ final class ClaudeBarView: NSView {
             let button = PillButton(color: isStop ? .stopFill : .pill)
             if isStop {
                 button.setContent(title: "", symbol: action.symbolName ?? "stop.fill", fontSize: 15)
-                button.layer?.borderWidth = 1.5
-                button.layer?.borderColor = NSColor.stopEdge.cgColor
+                button.setOutline(.stopEdge)
                 stop = button
             } else {
                 buttons.append(button)
@@ -57,7 +56,7 @@ final class ClaudeBarView: NSView {
         needsLayout = true
     }
 
-    func show(_ sessions: [ClaudeSessionInfo]) {
+    func show(_ sessions: [ClaudeSessionChip]) {
         if marks.show(sessions) { needsLayout = true }
     }
 
@@ -99,12 +98,17 @@ final class ClaudeBarView: NSView {
     }
 }
 
-/// One small mark per session in up to two rows. Shape and colour both carry the state.
+/// One small mark per session in up to two rows. The shape shows the state, the colour the project.
 final class SessionMarksView: NSView {
+    private struct Mark: Equatable {
+        let activity: ClaudeActivity
+        let colorIndex: Int
+    }
+
     private static let cell: CGFloat = 14
     private static let limit = 6
 
-    private var shown: [ClaudeActivity] = []
+    private var shown: [Mark] = []
     private var cells: [CALayer] = []
 
     private(set) var width: CGFloat = 0
@@ -118,31 +122,16 @@ final class SessionMarksView: NSView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private static func look(_ activity: ClaudeActivity) -> (symbol: String, color: NSColor, rank: Int) {
-        switch activity {
-        case .waitingForUser: ("exclamationmark.triangle.fill", .systemOrange, 0)
-        case .failed: ("xmark.octagon.fill", .systemRed, 1)
-        case .thinking, .usingTool: ("ellipsis.circle.fill", .systemTeal, 2)
-        case .finished: ("checkmark.circle.fill", .systemGreen, 3)
-        case .sleeping: ("moon.circle.fill", .systemGray, 4)
-        }
-    }
-
     /// Returns true when the needed width changed.
-    func show(_ sessions: [ClaudeSessionInfo]) -> Bool {
-        // Those that need attention first, otherwise in the given order.
-        let next = sessions.enumerated()
-            .map { (rank: Self.look($0.element.activity).rank, index: $0.offset, activity: $0.element.activity) }
-            .sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
-            .map(\.activity)
+    func show(_ sessions: [ClaudeSessionChip]) -> Bool {
+        let next = SessionLook.sorted(sessions).map { Mark(activity: $0.session.activity, colorIndex: $0.colorIndex) }
         guard next != shown else { return false }
         shown = next
 
         cells.forEach { $0.removeFromSuperlayer() }
         let marks = next.count > Self.limit ? Self.limit - 1 : next.count
         cells = next.prefix(marks).map {
-            let look = Self.look($0)
-            return SymbolLayer(symbolBitmap(look.symbol, size: 10, weight: .bold, colors: [.black, look.color]))
+            SymbolLayer(SessionLook($0.activity).bitmap(size: 10, color: ProjectColor.color($0.colorIndex)))
         }
         if next.count > marks {
             let more = CATextLayer()
@@ -155,7 +144,7 @@ final class SessionMarksView: NSView {
             cells.append(more)
         }
         cells.forEach { layer?.addSublayer($0) }
-        let waiting = next.filter { $0 == .waitingForUser }.count
+        let waiting = next.filter { $0.activity == .waitingForUser }.count
         setAccessibilityValue("\(next.count) Sitzungen, \(waiting) warten auf dich")
 
         let old = width

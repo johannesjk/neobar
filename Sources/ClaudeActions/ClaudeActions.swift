@@ -3,8 +3,9 @@ import Shared
 
 /// Buttons for the bar while the Claude desktop app is in front.
 ///
-/// Uses only documented routes: `claude://` links, which open a new chat or session and at most prefill
-/// its prompt, and Esc, which stops the answer in the Code tab. Nothing here reads Claude's interface.
+/// The buttons use documented routes: `claude://` links, which open a new chat or session and at most
+/// prefill its prompt, and Esc, which stops the answer in the Code tab. `open(sessionID:)` uses a link that
+/// Claude's own menus use but that is not documented. Nothing here reads Claude's interface.
 @MainActor public final class ClaudeActions: ClaudeActionsProviding {
     public var onActions: (([ClaudeAction]) -> Void)?
 
@@ -57,13 +58,38 @@ import Shared
               let claude = Self.frontClaude() else { return }
         switch entry.route {
         case .link(let url):
-            // Naming the app keeps the link away from any other program that registered the scheme.
-            guard let appURL = claude.bundleURL else { return }
-            NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+            Self.open(url, in: claude)
         case .escape:
             guard CGPreflightPostEventAccess(), let events = Self.escapeEvents() else { return }
             for event in events { event.postToPid(claude.processIdentifier) }
         }
+    }
+
+    /// Shows an existing Code session in the Claude app. Call only as the direct result of the user's tap.
+    ///
+    /// Takes the app's own id (`hostSessionId`, "local_" plus a UUID), not the CLI's `sessionId`.
+    /// Any other id, or Claude not running, does nothing. An id the app does not know, or an archived
+    /// session, leads to the start page of the Code tab, never to another session.
+    /// Not `claude://resume`, which imports a CLI session, and not `code/needs-input`, which falls back
+    /// to a different waiting session.
+    public func open(sessionID: String) {
+        guard let url = Self.sessionLink(sessionID),
+              let claude = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID)
+                  .first(where: { !$0.isTerminated }) else { return }
+        Self.open(url, in: claude)
+    }
+
+    private static func sessionLink(_ id: String) -> URL? {
+        let prefix = "local_"
+        guard id.utf8.count == prefix.utf8.count + 36, id.hasPrefix(prefix),
+              UUID(uuidString: String(id.dropFirst(prefix.count))) != nil else { return nil }
+        return URL(string: "claude://code/continue?session=\(id)")
+    }
+
+    /// Naming the app keeps the link away from any other program that registered the scheme.
+    private static func open(_ url: URL, in claude: NSRunningApplication) {
+        guard let appURL = claude.bundleURL else { return }
+        NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
     }
 
     private func offer(_ claudeInFront: Bool) {

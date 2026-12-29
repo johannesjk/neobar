@@ -73,11 +73,14 @@ enum Ranker {
         return Array(unique(Array(cased.prefix(limit * 2 + 4))).prefix(limit))
     }
 
-    /// True when three words fit without asking the system again.
-    static func hasEnough(prefix: String, system: SystemResult, language: Language) -> Bool {
-        var words = Set(Lexicon.of(language).words(withPrefix: prefix.lowercased()).map(\.key))
-        for word in system.words where isPlainWord(word) { words.insert(word.lowercased()) }
-        return words.count >= 3
+    /// True when there is something to show without asking the system again.
+    static func hasWords(prefix: String, system: SystemResult, language: Language) -> Bool {
+        count(system.words) > 0 || !Lexicon.of(language).words(withPrefix: prefix.lowercased()).isEmpty
+    }
+
+    /// Different usable words, ignoring case.
+    static func count(_ words: [String]) -> Int {
+        Set(words.filter(isPlainWord).map { $0.lowercased() }).count
     }
 
     static func starts(_ word: String, with prefix: String) -> Bool {

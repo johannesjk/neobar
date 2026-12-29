@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let claudeStatus = ClaudeStatusMonitor()
     private let companion = ClaudeCompanion()
     private let actions = ClaudeActions()
+    private let notices = ProjectNotices()
     private var availableActions: [ClaudeAction] = []
     private var sessions: [ClaudeSessionInfo] = []
     private let queue = DispatchQueue(label: "touchbar.suggestions", qos: .userInteractive)
@@ -67,6 +68,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         presenter.onClaudeAction = { [weak self] id in self?.actions.perform(id) }
+        presenter.onSession = { [weak self] id in
+            guard let self, let host = self.sessions.first(where: { $0.id == id })?.hostSessionID else { return }
+            self.actions.open(sessionID: host)
+        }
         presenter.onPlayPause = { [weak self] in self?.music.togglePlayPause() }
         presenter.onNext = { [weak self] in self?.music.next() }
         presenter.onPrevious = { [weak self] in self?.music.previous() }
@@ -86,7 +91,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         claudeStatus.onSessions = { [weak self] sessions in
             guard let self else { return }
             self.sessions = sessions
-            self.presenter.showSessions(sessions)
+            let chips = self.notices.chips(for: sessions)
+            self.presenter.showSessionChips(chips)
+            if case .set(let notice) = self.notices.change(for: chips) { self.companion.setNotice(notice) }
             self.showActions()
         }
         claudeStatus.start()
@@ -152,12 +159,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func compute(_ context: TypingContext, generation mine: Int) {
         queue.async { [weak self, engine] in
-            let words = engine.suggestions(for: context, limit: 3)
+            // While typing fast, requests queue up; only the newest is worth computing.
+            guard DispatchQueue.main.sync(execute: { self?.generation == mine }) else { return }
+            let answer = engine.answer(for: context, limit: 3)
             DispatchQueue.main.async {
                 // A newer keystroke has already replaced this result.
                 guard let self, self.generation == mine else { return }
                 self.current = context
-                self.presenter.showSuggestions(words)
+                if answer.words.isEmpty {
+                    // Often the next letter brings words again, so the bar stays, blank, for a moment.
+                    self.presenter.holdSuggestions()
+                } else {
+                    self.presenter.showSuggestions(answer.words)
+                }
             }
         }
     }
@@ -173,7 +187,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showActions() {
         let working = sessions.contains { $0.activity == .thinking || $0.activity == .usingTool }
         let waiting = sessions.contains { $0.activity == .waitingForUser }
-        presenter.showClaudeActions(availableActions.filter { $0.id != "stop" || (working && !waiting) })
+        presenter.showClaudeActions(availableActions.filter {
+            switch $0.id {
+            case "stop": return working && !waiting
+            // Both open a new chat instead of working on the current one, which the titles do not say.
+            case "newSummary", "newExplain": return false
+            default: return true
+            }
+        })
     }
 
     private func openClaude() {

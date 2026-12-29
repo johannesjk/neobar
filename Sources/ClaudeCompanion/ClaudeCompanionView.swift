@@ -16,14 +16,21 @@ import Shared
     /// Claude can switch between thinking and tools every second; those changes then swap the still only.
     private static let quietInterval: CFTimeInterval = 4
     private static let blinkInterval: CFTimeInterval = 90
+    private static let noticeDuration: TimeInterval = 5
 
     private let companionView = CompanionView()
     private var activity = ClaudeActivity.sleeping
     private var usage: ClaudeUsage?
-    private var shownFace: UsageFace?
     private var stills: [ClaudeActivity: CGImage] = [:]
     private var lastMotion: CFTimeInterval = 0
     private var expiry: Timer?
+    private var notice: ClaudeNotice?
+    private var noticeEnd: Timer?
+    /// What the figure layer shows, and the animation that led there.
+    private var shown: (activity: ClaudeActivity, tag: NoticeTag?)?
+    private var motion: (keys: [(at: CGFloat, pose: Pose)], start: CFTimeInterval)?
+    private var shownText: Text?
+    private struct Text: Equatable { var face: UsageFace, tag: NoticeTag?, activity: ClaudeActivity? }
 
     public init() {
         redraw()
@@ -31,20 +38,36 @@ import Shared
         companionView.onAppear = { [weak self] in self?.refreshUsage() }
     }
 
-    deinit { MainActor.assumeIsolated { expiry?.invalidate() } }
+    deinit { MainActor.assumeIsolated { expiry?.invalidate(); noticeEnd?.invalidate() } }
 
     public func setActivity(_ new: ClaudeActivity) {
-        let old = activity
+        let repeated = new == activity
         activity = new
-        if new != old {
-            let keys = mayMove(into: new) ? Pose.keys(from: .rest(old), into: new) : []
-            show(still(new), frames: Self.frames(keys, form: companionView.form))
-        } else if new == .thinking || new == .usingTool,
-                  CACurrentMediaTime() - lastMotion > Self.blinkInterval, mayMove(into: new) {
+        if repeated, notice == nil, new == .thinking || new == .usingTool,
+           CACurrentMediaTime() - lastMotion > Self.blinkInterval, mayMove(into: new) {
             var shut = Pose.rest(new)
             shut.eyes = .closed
-            show(still(new), frames: [.rest(new), shut, shut].compactMap { Self.image($0, form: companionView.form) })
+            play([(0, shut), (0.13, shut), (0.2, .rest(new))])
         }
+        refreshFigure()
+        refreshUsage()
+    }
+
+    /// Announces which project the figure reacts to. While it is up, its activity decides the pose, so the
+    /// order of `setActivity` and `setNotice` does not matter; afterwards the last activity shows again.
+    public func setNotice(_ new: ClaudeNotice?) {
+        noticeEnd?.invalidate()
+        noticeEnd = nil
+        notice = new
+        if let new, !new.staysVisible {
+            let timer = Timer(timeInterval: Self.noticeDuration, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setNotice(nil) }
+            }
+            timer.tolerance = 0.5
+            RunLoop.main.add(timer, forMode: .common)
+            noticeEnd = timer
+        }
+        refreshFigure()
         refreshUsage()
     }
 
@@ -55,8 +78,10 @@ import Shared
 
     private func redraw() {
         stills = [:]
-        shownFace = nil
-        show(still(activity), frames: [])
+        shown = nil
+        motion = nil
+        shownText = nil
+        refreshFigure()
         refreshUsage()
     }
 
@@ -73,15 +98,52 @@ import Shared
         }
     }
 
-    private func show(_ still: CGImage?, frames: [CGImage]) {
-        let layer = companionView.figure
-        layer.removeAnimation(forKey: "pose")
+    private func refreshFigure() {
+        let next = (activity: notice?.activity ?? activity, tag: notice.map(NoticeTag.init))
+        guard let old = shown else {
+            shown = next
+            setStill()
+            return
+        }
+        guard next.activity != old.activity || next.tag != old.tag else { return }
+        shown = next
+        let running = motion.map { CACurrentMediaTime() - $0.start < Double($0.keys.last?.at ?? 0) } ?? false
+        if next.activity != old.activity {
+            // The end of a notice is no event: it only swaps the still.
+            let leaving = old.tag != nil && next.tag == nil
+            play(!leaving && mayMove(into: next.activity) ? Pose.keys(from: .rest(old.activity), into: next.activity) : [])
+        } else if running {
+            render()                       // same movement, now in the project's colour
+        } else if next.tag != nil, mayMove(into: next.activity) {
+            play(Pose.keys(from: .rest(next.activity), into: next.activity))   // another project reacts
+        } else {
+            play([])
+        }
+    }
+
+    private func play(_ keys: [(at: CGFloat, pose: Pose)]) {
+        motion = keys.isEmpty ? nil : (keys, CACurrentMediaTime())
+        if motion != nil { lastMotion = CACurrentMediaTime() }
+        render()
+    }
+
+    private func setStill() {
+        guard let shown else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.contents = still
+        companionView.figure.contents = still(shown.activity, shown.tag)
         CATransaction.commit()
+    }
+
+    /// Sets the still and, on top, what is left of the current movement.
+    private func render() {
+        let layer = companionView.figure
+        layer.removeAnimation(forKey: "pose")
+        setStill()
+        guard let motion, let shown else { return }
+        let elapsed = CGFloat(CACurrentMediaTime() - motion.start)
+        let frames = Self.frames(motion.keys, from: elapsed, form: companionView.form, tag: shown.tag)
         guard !frames.isEmpty else { return }
-        lastMotion = CACurrentMediaTime()
         let animation = CAKeyframeAnimation(keyPath: "contents")
         animation.values = frames
         animation.calculationMode = .discrete
@@ -89,32 +151,42 @@ import Shared
         animation.duration = Double(frames.count) / Double(Self.framesPerSecond)
         let rate = Float(Self.framesPerSecond)
         animation.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate * 2, preferred: rate)
-        // Removed on completion by default, which also frees the frames.
         layer.add(animation, forKey: "pose")
-    }
-
-    private func still(_ activity: ClaudeActivity) -> CGImage? {
-        if let image = stills[activity] { return image }
-        let image = Self.image(.rest(activity), form: companionView.form)
-        stills[activity] = image
-        return image
-    }
-
-    static func frames(_ keys: [(at: CGFloat, pose: Pose)], form: CompanionForm) -> [CGImage] {
-        guard let end = keys.last?.at else { return [] }
-        // The first frame already moves; the last one is the end pose, which the still then holds.
-        return (1...max(1, Int((end * framesPerSecond).rounded(.up)))).compactMap {
-            Pose.sample(keys, at: CGFloat($0) / framesPerSecond).flatMap { image($0, form: form) }
+        // Core Animation may report the end seconds late, so the frames are freed here, once.
+        let start = motion.start
+        DispatchQueue.main.asyncAfter(deadline: .now() + animation.duration + 0.1) { [weak self] in
+            guard let self, self.motion?.start == start else { return }
+            self.motion = nil
+            self.companionView.figure.removeAnimation(forKey: "pose")
         }
     }
 
-    static func image(_ pose: Pose, form: CompanionForm) -> CGImage? {
+    private func still(_ activity: ClaudeActivity, _ tag: NoticeTag?) -> CGImage? {
+        if tag == nil, let image = stills[activity] { return image }
+        let image = Self.image(.rest(activity), form: companionView.form, tag: tag)
+        if tag == nil { stills[activity] = image }
+        return image
+    }
+
+    static func frames(_ keys: [(at: CGFloat, pose: Pose)], from elapsed: CGFloat = 0, form: CompanionForm,
+                       tag: NoticeTag? = nil) -> [CGImage] {
+        guard let end = keys.last?.at, elapsed < end else { return [] }
+        // The first frame already moves; the last one is the end pose, which the still then holds.
+        return (1...max(1, Int(((end - elapsed) * framesPerSecond).rounded(.up)))).compactMap {
+            Pose.sample(keys, at: elapsed + CGFloat($0) / framesPerSecond).flatMap { image($0, form: form, tag: tag) }
+        }
+    }
+
+    static func image(_ pose: Pose, form: CompanionForm, tag: NoticeTag? = nil) -> CGImage? {
         bitmap(PotFigure.size) {
             if form == .small {   // leave room for the bar below
                 $0.translateBy(x: 2.4, y: 4.5)
                 $0.scaleBy(x: 0.85, y: 0.85)
+            } else if form == .main, tag != nil {   // leave room for the name
+                $0.translateBy(x: 0, y: 4.5)
+                $0.scaleBy(x: 0.7, y: 0.7)
             }
-            PotFigure.draw(pose, in: $0)
+            PotFigure.draw(pose, tint: tag?.color, initials: form == .small ? tag?.initials : nil, in: $0)
         }
     }
 
@@ -123,19 +195,27 @@ import Shared
     private func refreshUsage() {
         let now = Date(), form = companionView.form
         let face = UsageFace(usage, form: form, now: now, staleAfter: staleAfter)
-        if face != shownFace {
-            shownFace = face
+        let text = Text(face: face, tag: notice.map(NoticeTag.init), activity: notice?.activity)
+        if text != shownText {
+            shownText = text
+            companionView.noticed = text.tag != nil
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            companionView.usage.contents = Self.image(face, form: form)
+            companionView.usage.contents = Self.image(text.face, form: form, tag: text.tag, activity: text.activity)
             CATransaction.commit()
         }
         describe(face)
         scheduleExpiry(now)
     }
 
-    static func image(_ face: UsageFace, form: CompanionForm) -> CGImage? {
-        bitmap(form.usageSize) { UsageGauge.draw(face, form: form, in: $0) }
+    static func image(_ face: UsageFace, form: CompanionForm, tag: NoticeTag? = nil, activity: ClaudeActivity? = nil) -> CGImage? {
+        bitmap(form.textSize(noticed: tag != nil)) {
+            if let tag, let activity {
+                UsageGauge.draw(tag, activity, over: face, form: form, in: $0)
+            } else {
+                UsageGauge.draw(face, form: form, in: $0)
+            }
+        }
     }
 
     /// One timer for the next moment at which the shown numbers stop being true: they become stale,
@@ -156,7 +236,7 @@ import Shared
     }
 
     private func describe(_ face: UsageFace) {
-        let state = switch activity {
+        let state = switch notice?.activity ?? activity {
         case .sleeping: "schläft"
         case .thinking: "denkt nach"
         case .usingTool: "arbeitet"
@@ -165,7 +245,7 @@ import Shared
         case .failed: "hat einen Fehler"
         }
         let used = face.percent.map { "\($0) Prozent verbraucht" + (face.stale ? ", veraltet" : "") }
-        let label = "Claude \(state), " + (used ?? "Verbrauch unbekannt")
+        let label = "Claude \(state), " + (notice.map { "Projekt \($0.project), " } ?? "") + (used ?? "Verbrauch unbekannt")
         if companionView.accessibilityLabel() != label { companionView.setAccessibilityLabel(label) }
     }
 
@@ -186,6 +266,7 @@ import Shared
     let figure = CALayer()
     let usage = CALayer()
     private(set) var form = CompanionForm.main
+    var noticed = false { didSet { if noticed != oldValue { placeLayers() } } }
     var onFormChange: (() -> Void)?
     var onAppear: (() -> Void)?
 
@@ -217,13 +298,16 @@ import Shared
             form = new
             onFormChange?()
         }
+        placeLayers()
+    }
+
+    private func placeLayers() {
         // Whole points keep the bitmaps sharp.
         let origin = CGPoint(x: ((bounds.width - form.width) / 2).rounded(), y: ((bounds.height - PotFigure.size.height) / 2).rounded())
-        let usageX = form == .small ? 0 : PotFigure.size.width + form.gap
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         figure.frame = CGRect(origin: origin, size: PotFigure.size)
-        usage.frame = CGRect(origin: CGPoint(x: origin.x + usageX, y: origin.y), size: form.usageSize)
+        usage.frame = CGRect(origin: CGPoint(x: origin.x + form.textX(noticed: noticed), y: origin.y), size: form.textSize(noticed: noticed))
         CATransaction.commit()
     }
 

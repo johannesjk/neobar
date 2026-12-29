@@ -78,11 +78,18 @@ enum CompanionForm {
         case .wide: CGSize(width: 84, height: 30)
         }
     }
+    /// During a notice the main form shrinks the figure to give the name more room.
+    func textSize(noticed: Bool) -> CGSize {
+        noticed && self == .main ? CGSize(width: 33, height: 30) : usageSize
+    }
+    func textX(noticed: Bool) -> CGFloat {
+        self == .small ? 0 : width - textSize(noticed: noticed).width
+    }
     var width: CGFloat { self == .small ? 32 : PotFigure.size.width + gap + usageSize.width }
 }
 
 enum UsageGauge {
-    private static func color(_ level: UsageFace.Level) -> CGColor {
+    static func color(_ level: UsageFace.Level) -> CGColor {
         switch level {
         case .calm: Ink.cream
         case .warm: Ink.amber
@@ -121,7 +128,7 @@ enum UsageGauge {
         }
     }
 
-    private static func mainBar(_ c: CGContext, _ area: CGRect, _ percent: Int?, _ tint: CGColor) {
+    static func mainBar(_ c: CGContext, _ area: CGRect, _ percent: Int?, _ tint: CGColor) {
         bar(c, area, percent, tint)
         for mark in [0.7, 0.9] {
             c.clear(CGRect(x: (area.width * mark * 2).rounded() / 2 - 0.5, y: area.minY, width: 1, height: area.height))

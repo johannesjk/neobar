@@ -1,12 +1,13 @@
 import Darwin
 import Foundation
 
-/// Follows the end of one busy session's transcript and keeps only two facts:
-/// is a tool running, and did the turn end on an API error.
+/// Follows the end of one busy session's transcript and keeps only three facts:
+/// is a tool running, did the turn end on an API error, and the chat's title.
 ///
 /// Reads newly appended bytes only. Texts, tool inputs and results are neither decoded nor kept.
 final class TranscriptTail {
     private(set) var isToolRunning = false
+    private(set) var title = ChatTitle()
     private var hasFailed = false
 
     private static let initialWindow = 64 * 1024
@@ -66,9 +67,9 @@ final class TranscriptTail {
         timer.setEventHandler { [weak self] in
             guard let self, !self.isStopped else { return }
             self.pendingRead?.cancel(); self.pendingRead = nil
-            let before = self.isToolRunning
+            let before = (self.isToolRunning, self.title)
             self.read()
-            if self.isToolRunning != before { self.onChange() }
+            if (self.isToolRunning, self.title) != before { self.onChange() }
         }
         pendingRead = timer
         timer.resume()
@@ -142,6 +143,7 @@ final class TranscriptTail {
     ]
 
     private func note(_ line: Data) {
+        if title.note(line) { return }
         guard Self.marks.contains(where: { line.range(of: $0) != nil }) else {
             // An answer after an error: the turn went on.
             if hasFailed, line.range(of: Self.assistantMark) != nil { hasFailed = false }

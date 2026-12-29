@@ -115,13 +115,15 @@ struct Pose {
 enum PotFigure {
     static let size = CGSize(width: 32, height: 30)
 
-    static func draw(_ p: Pose, in c: CGContext) {
+    /// `tint` colours the pot for a project. `initials` replace the face where there is no room for a name;
+    /// plant, arms and props still show the state.
+    static func draw(_ p: Pose, tint: CGColor? = nil, initials: String? = nil, in c: CGContext) {
         c.saveGState()
         c.translateBy(x: p.shift - 2, y: p.lift)
         c.saveGState()
         turn(c, CGPoint(x: 17, y: 1), p.lean)
         plant(p, c)
-        body(p, c)
+        body(p, tint, initials, c)
         c.restoreGState()
         extras(p, c)
         c.restoreGState()
@@ -151,8 +153,10 @@ enum PotFigure {
         }
     }
 
-    private static func body(_ p: Pose, _ c: CGContext) {
-        let clay = Ink.mix(Ink.clay, Ink.dullClay, p.wilt), rim = Ink.mix(Ink.rim, Ink.dullRim, p.wilt)
+    private static func body(_ p: Pose, _ tint: CGColor?, _ initials: String?, _ c: CGContext) {
+        // A project colour is only slightly drained on failure, so that it stays recognisable.
+        let clay = tint.map { Ink.mix($0, Ink.dullClay, p.wilt * 0.35) } ?? Ink.mix(Ink.clay, Ink.dullClay, p.wilt)
+        let rim = tint == nil ? Ink.mix(Ink.rim, Ink.dullRim, p.wilt) : Ink.mix(clay, Ink.cream, 0.4)
         if p.armLength > 0.3 {
             for (x, angle) in [(CGFloat(8), p.leftArm), (26, p.rightArm)] {
                 let from = CGPoint(x: x, y: 9.5)
@@ -166,6 +170,27 @@ enum PotFigure {
         c.addPath(pot); c.drawPath(using: .fillStroke)
         box(c, CGRect(x: 6, y: 12.7, width: 22, height: 4.6), 1.8, rim)
 
+        if let initials {
+            let line = UsageGauge.condensed(initials, 12.5, .heavy, Ink.dark)
+            line.draw(c, x: 17 - line.width / 2, middle: 6.8)
+        } else {
+            face(p, c)
+        }
+        if p.wilt > 0.5 {
+            line(c, [CGPoint(x: 21, y: 17), CGPoint(x: 18.6, y: 14.2), CGPoint(x: 20.4, y: 12.2)]
+                 + (initials == nil ? [CGPoint(x: 17.4, y: 9.4)] : []), Ink.black, 1.3)
+        }
+        if p.hammer > 0.5 {
+            let hand = reach(CGPoint(x: 26, y: 9.5), p.rightArm, p.armLength)
+            c.saveGState()
+            turn(c, hand, p.hammerAngle)
+            box(c, CGRect(x: hand.x - 1, y: hand.y - 2, width: 2, height: 11), 1, Ink.wood)
+            box(c, CGRect(x: hand.x - 3.6, y: hand.y + 8.5, width: 7.2, height: 4.6), 1.2, Ink.steel)
+            c.restoreGState()
+        }
+    }
+
+    private static func face(_ p: Pose, _ c: CGContext) {
         for x in [CGFloat(12.8), 21.2] {
             let y: CGFloat = 8
             switch p.eyes {
@@ -185,17 +210,6 @@ enum PotFigure {
         case .open: dot(c, 17, 3.9, 1.5, Ink.dark)
         case .smile: curve(c, CGPoint(x: 15.3, y: 5), CGPoint(x: 17, y: 2.6), CGPoint(x: 18.7, y: 5), Ink.dark, 1.3)
         case .wavy: curve(c, CGPoint(x: 15.4, y: 3.4), CGPoint(x: 17, y: 5.6), CGPoint(x: 18.6, y: 3.4), Ink.dark, 1.3)
-        }
-        if p.wilt > 0.5 {
-            line(c, [CGPoint(x: 21, y: 17), CGPoint(x: 18.6, y: 14.2), CGPoint(x: 20.4, y: 12.2), CGPoint(x: 17.4, y: 9.4)], Ink.black, 1.3)
-        }
-        if p.hammer > 0.5 {
-            let hand = reach(CGPoint(x: 26, y: 9.5), p.rightArm, p.armLength)
-            c.saveGState()
-            turn(c, hand, p.hammerAngle)
-            box(c, CGRect(x: hand.x - 1, y: hand.y - 2, width: 2, height: 11), 1, Ink.wood)
-            box(c, CGRect(x: hand.x - 3.6, y: hand.y + 8.5, width: 7.2, height: 4.6), 1.2, Ink.steel)
-            c.restoreGState()
         }
     }
 
