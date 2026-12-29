@@ -56,6 +56,40 @@ import Shared
         #expect(bar.frame.width == 900)
     }
 
+    // MARK: No hole between the contents
+
+    /// Limits, projects or weather, with and without music: everything touches its neighbour.
+    @Test(arguments: [true, false], [true, false]) func barHasNoHole(music: Bool, front: Bool) {
+        let bar = HomeBarView(), now = Date()
+        resize(bar, 900)
+        bar.setClaudeInFront(front)
+        bar.show(ClaudeUsage(limits: [.init(name: "5 Std.", usedPercent: 40, resetsAt: now + 600),
+                                      .init(name: "Woche", usedPercent: 20, resetsAt: now + 9000)], measuredAt: now))
+        bar.show(track: music ? NowPlayingInfo(title: "A", artist: "B", isPlaying: true, bundleID: "x", duration: 200, elapsed: 1, timestamp: now) : nil,
+                 artwork: nil)
+        for count in 0...4 {
+            for activity in [ClaudeActivity.thinking, .waitingForUser] {
+                bar.show(chips: (0..<count).map { chip("\($0)", activity, now) })
+                bar.needsLayout = true
+                bar.layoutSubtreeIfNeeded()
+                bar.sessions.layoutSubtreeIfNeeded()
+                var frames = bar.subviews.filter { !$0.isHidden && $0.alphaValue > 0 && $0 !== bar.sessions }.map(\.frame)
+                if !bar.sessions.isHidden {
+                    let known = bar.sessions.places.values.map { $0.offsetBy(dx: bar.sessions.frame.minX, dy: 0) }
+                    // The rest is behind "+n", which has the end of the space.
+                    guard known.count == bar.sessions.known.count else { continue }
+                    frames += known
+                }
+                frames.sort { $0.minX < $1.minX }
+                #expect(frames.first?.minX == 0)
+                #expect(frames.last?.maxX == 900)
+                for (left, right) in zip(frames, frames.dropFirst()) {
+                    #expect((5...9).contains(right.minX - left.maxX), "\(count) \(activity)")
+                }
+            }
+        }
+    }
+
     // MARK: Brightness down to nothing
 
     @Test func darknessTakesAPull() {

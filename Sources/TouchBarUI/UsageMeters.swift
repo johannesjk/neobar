@@ -4,7 +4,9 @@ import Shared
 /// The Claude limits in words, for the place of the projects while nothing runs. The figure beside it has only
 /// room for one number. Still pictures: drawn when a value changes, never by a timer.
 final class UsageMetersView: NSView {
+    /// The least; where there is more room they grow.
     static let meterWidth: CGFloat = 112
+    private var wide: CGFloat { max(Self.meterWidth, (bounds.width - CGFloat(visible - 1) * Self.gap) / CGFloat(max(1, visible))) }
     static let gap: CGFloat = 12
 
     private struct Meter: Equatable {
@@ -61,7 +63,7 @@ final class UsageMetersView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         for (i, meter) in meters.prefix(visible).enumerated() {
-            draw(meter, x: CGFloat(i) * (Self.meterWidth + Self.gap))
+            draw(meter, x: CGFloat(i) * (wide + Self.gap))
         }
     }
 
@@ -76,12 +78,12 @@ final class UsageMetersView: NSView {
         let grey = NSColor(white: 0.68, alpha: 1)
         text(meter.name, 11, .medium, grey).draw(at: NSPoint(x: x, y: 13))
         let value = text("\(meter.percent) %", 13, .semibold, .white)
-        value.draw(at: NSPoint(x: x + Self.meterWidth - value.size().width, y: 12))
+        value.draw(at: NSPoint(x: x + wide - value.size().width, y: 12))
 
         let reset = text(meter.reset, 10, .regular, grey)
         let room = meter.reset.isEmpty ? 0 : reset.size().width + 6
-        reset.draw(at: NSPoint(x: x + Self.meterWidth - reset.size().width, y: 0))
-        let track = NSRect(x: x, y: 4, width: Self.meterWidth - room, height: 4)
+        reset.draw(at: NSPoint(x: x + wide - reset.size().width, y: 0))
+        let track = NSRect(x: x, y: 4, width: wide - room, height: 4)
         NSColor(white: 0.26, alpha: alpha).setFill()
         NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
         var fill = track

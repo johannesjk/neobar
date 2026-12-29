@@ -3,8 +3,8 @@ import CoreImage
 /// The album cover as the ground of the music card: mirrored side by side, softly blurred, and dark enough
 /// for white words. Drawn once per song, afterwards it is an ordinary picture.
 enum CoverGround {
-    /// As wide as the open card can get, in points.
-    static let size = CGSize(width: 620, height: 30)
+    /// As wide as the card can get, in points.
+    static let size = CGSize(width: 660, height: 30)
     /// One copy of the cover. The strip shows a band out of its middle, so narrower copies show more of it.
     private static let tile: CGFloat = 150
     private static let blur = 1.6

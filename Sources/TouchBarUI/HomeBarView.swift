@@ -2,8 +2,9 @@ import AppKit
 import QuartzCore
 import Shared
 
-/// Our own bar beside the figure. At the right end the large keys, then music, and in the remaining
-/// space the projects Claude works on or, when nothing runs, the limits. A slider opens in place of its key and
+/// Our own bar beside the figure, without a hole in it. At the right end the large keys, then music, and in the
+/// remaining space the projects Claude works on or, when nothing runs, the limits. What they leave over the music
+/// takes, and without music they fill the space themselves. A slider opens in place of its key and
 /// the rest moves together. While Claude is not in front, the time and the weather take the projects' place;
 /// only one that waits for the user stays. The music and the chats open wide, with a way back at the left end.
 final class HomeBarView: NSView {
@@ -66,6 +67,16 @@ final class HomeBarView: NSView {
     private var waitingIDs: Set<String> = []
     private var hasMusic = false
     private var showsUsage = false
+    /// What the last layout was made for, so that only a real change of the content moves something.
+    private var laid = Laid()
+    private struct Laid {
+        var size = NSSize.zero
+        var isAway = false
+        var card = NSRect.zero
+        var shown: Set<ObjectIdentifier> = []
+    }
+    /// The content moves by other means, or comes in anew.
+    private var isContentStill = false
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 30))
@@ -98,6 +109,7 @@ final class HomeBarView: NSView {
         usage.addSubview(meters)
         usage.setAccessibilityLabel("Claude-Limits, alle Chats zeigen")
         usage.isHidden = true
+        usage.layer?.masksToBounds = true
         overview.onTouch = touched
         app.show(symbolBitmap("sparkle", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
         app.takesTouches = false
@@ -174,8 +186,8 @@ final class HomeBarView: NSView {
         if ids == chipIDs, waiting == waitingIDs { sessions.update(projects) }
         else if chipIDs.isEmpty || sessions.isHidden { sessions.arrange(projects) }
         else { sessions.rearrange(projects) }
-        // Beside the weather they share the space.
-        if !isClaudeInFront, ids.isEmpty != chipIDs.isEmpty { needsLayout = true }
+        // The neighbours take what they leave.
+        if ids != chipIDs || waiting != waitingIDs { needsLayout = true }
         waitingIDs = waiting
         chipIDs = ids
     }
@@ -190,7 +202,9 @@ final class HomeBarView: NSView {
         chipIDs = []
         showProjects()
         chooseContent()
+        isContentStill = true
         layoutSubtreeIfNeeded()
+        isContentStill = false
         guard window != nil, !isAway, !card.isOpen, !isOverviewOpen, !isHoursOpen else { return }
         // The old content sinks away while the new one rises.
         for (_, frame, image) in old {
@@ -249,12 +263,15 @@ final class HomeBarView: NSView {
         let turns = showsUsage != (idle && meters.count > 0)
         showsUsage = idle && meters.count > 0
         placeContent()
+        if turns || hadCard != hasMusic { needsLayout = true }
         // The other content comes in softly.
         let new = showsUsage ? usage : sessions
         if turns, window != nil, !new.isHidden, new.alphaValue == 1, !isAway {
             new.layer.map { Motion.follow($0, "opacity", by: -1, .ease(0.3)) }
         }
-        if turns || hadCard != hasMusic { needsLayout = true }
+        if !hadCard, hasMusic, window != nil, !isAway, card.alphaValue == 1 {
+            card.layer.map { Motion.follow($0, "opacity", by: -1, .ease(0.3)) }
+        }
     }
 
     private func placeContent() {
@@ -279,15 +296,40 @@ final class HomeBarView: NSView {
     private var foldedCardWidth: CGFloat { openLevel == nil ? Self.cardWidth : Self.smallCardWidth }
     private var cardX: CGFloat { keysX - Self.gap - foldedCardWidth }
     /// Open it reaches over the chats; the keys stay within reach.
-    private var cardFrame: NSRect {
-        cardFrame(open: card.isOpen)
-    }
     private func cardFrame(open: Bool) -> NSRect {
-        let left = Self.backWidth + Self.gap
-        return open ? NSRect(x: left, y: 0, width: keysX - Self.gap - left, height: bounds.height)
-            : NSRect(x: cardX, y: 0, width: foldedCardWidth, height: bounds.height)
+        let content = open ? Self.backWidth : contentEnd()
+        let left = open ? content + Self.gap : min(cardX, content == 0 ? 0 : content + Self.gap)
+        return NSRect(x: left, y: 0, width: keysX - Self.gap - left, height: bounds.height)
     }
-    private var contentWidth: CGFloat { (hasMusic ? cardX : keysX) - 2 * Self.gap }
+    /// What there is at most beside the keys and the smallest card.
+    private var contentWidth: CGFloat { (hasMusic ? cardX : keysX) - Self.gap }
+
+    /// Where the weather, the limits or the projects end; the card begins there.
+    private func contentEnd() -> CGFloat {
+        let room = max(0, contentWidth)
+        if !isClaudeInFront {
+            guard room >= NowView.narrow else { return 0 }
+            let end = nowWidth(room)
+            return chipIDs.isEmpty || room < Self.leastContent ? end : end + Self.gap + sessions.fit(max(0, room - end - Self.gap), fills: !hasMusic)
+        }
+        guard room >= Self.leastContent else { return 0 }
+        return showsUsage ? usageWidth(room) : chipIDs.isEmpty ? 0 : sessions.fit(room, fills: !hasMusic)
+    }
+
+    private func nowWidth(_ room: CGFloat) -> CGFloat {
+        if chipIDs.isEmpty, !hasMusic { return room }
+        // Beside a project that waits there may only be room for the weather.
+        let least = chipIDs.isEmpty ? 0 : Self.leastContent + Self.gap
+        return room >= NowView.wide + least ? NowView.wide : NowView.narrow
+    }
+
+    private static let padding: CGFloat = 12
+    private func fittingMeters(_ room: CGFloat) -> Int {
+        (0...meters.count).last { UsageMetersView.width($0) + 2 * Self.padding <= room } ?? 0
+    }
+    private func usageWidth(_ room: CGFloat) -> CGFloat {
+        hasMusic ? UsageMetersView.width(fittingMeters(room)) + 2 * Self.padding : room
+    }
 
     override func layout() {
         super.layout()
@@ -298,22 +340,18 @@ final class HomeBarView: NSView {
             key.frame = place
         }
         for (level, slider) in sliders { slider.frame = keyFrames(open: level)[level == .brightness ? 0 : 1] }
-        card.frame = cardFrame
-        let content = NSRect(x: 0, y: 0, width: max(0, contentWidth), height: height)
-        sessions.frame = content
-        if !isClaudeInFront {
-            // Beside a project that waits there may only be room for the weather.
-            let least = chipIDs.isEmpty ? 0 : Self.leastContent + Self.gap
-            now.frame = NSRect(x: 0, y: 0, width: content.width >= NowView.wide + least ? NowView.wide : NowView.narrow, height: height)
-            sessions.frame.origin.x = now.frame.maxX + Self.gap
-            sessions.frame.size.width = max(0, content.width - sessions.frame.minX)
-        }
-        let padding: CGFloat = 12
-        meters.visible = (0...meters.count).last { UsageMetersView.width($0) + 2 * padding <= content.width } ?? 0
-        let wide = UsageMetersView.width(meters.visible)
-        usage.frame = NSRect(x: 0, y: 0, width: wide + 2 * padding, height: height)
-        meters.frame = NSRect(x: padding, y: 0, width: wide, height: height)
         placeContent()
+        let flows = window != nil && !isAway && !laid.isAway && laid.size == bounds.size && !Motion.isReduced
+        layOutContent(moves: flows && !isContentStill)
+        let place = cardFrame(open: card.isOpen)
+        // It grows into the space the others leave, and gives it back.
+        if flows, !card.isHidden, laid.shown.contains(ObjectIdentifier(card)), place != laid.card {
+            card.stretch(to: place, open: card.isOpen, animated: true)
+        } else {
+            card.frame = place
+        }
+        laid = Laid(size: bounds.size, isAway: isAway, card: place,
+                    shown: Set([card, sessions, usage, now].filter { !$0.isHidden }.map(ObjectIdentifier.init)))
 
         let left = Self.backWidth + Self.gap
         app.frame = NSRect(x: bounds.width - Self.keyWidth, y: 0, width: Self.keyWidth, height: height)
@@ -328,6 +366,29 @@ final class HomeBarView: NSView {
         }
     }
 
+    private func layOutContent(moves: Bool) {
+        let room = max(0, contentWidth), height = bounds.height
+        let views = [sessions, usage, now], old = views.map(\.frame), oldChips = sessions.places
+        var x: CGFloat = 0
+        if !isClaudeInFront {
+            now.frame = NSRect(x: 0, y: 0, width: nowWidth(room), height: height)
+            x = now.frame.maxX + Self.gap
+        }
+        sessions.frame = NSRect(x: x, y: 0, width: max(0, room - x), height: height)
+        _ = sessions.fit(sessions.frame.width, fills: !hasMusic)
+        meters.visible = fittingMeters(room)
+        usage.frame = NSRect(x: 0, y: 0, width: usageWidth(room), height: height)
+        meters.frame = NSRect(x: Self.padding, y: 0, width: max(0, usage.frame.width - 2 * Self.padding), height: height)
+        guard moves else { return }
+        for (view, frame) in zip(views, old) where !view.isHidden && laid.shown.contains(ObjectIdentifier(view)) && view.frame != frame {
+            let pace = LevelSlider.pace(opens: view.frame.width < frame.width)
+            guard view === sessions else { Motion.slide(view, from: frame, pace); continue }
+            sessions.layoutSubtreeIfNeeded()
+            sessions.slide(from: oldChips, pace)
+            sessions.layer.map { Motion.follow($0, "position.x", by: frame.minX - sessions.frame.minX, pace) }
+        }
+    }
+
     // MARK: The large music display
 
     var isMusicOpen: Bool { card.isOpen }
@@ -338,7 +399,7 @@ final class HomeBarView: NSView {
         if open { showOverview(false, animated: false); showHours(false, animated: false) }
         let chats = [sessions, usage, now].filter { !$0.isHidden }
         layoutSubtreeIfNeeded()
-        card.stretch(to: cardFrame(open: open), open: open, animated: animated)
+        stretchCard(open: open, animated: animated)
         needsLayout = true
         showBack(open || isOverviewOpen, animated: animated)
         restLater()
@@ -353,6 +414,11 @@ final class HomeBarView: NSView {
                 view.layer.map { Motion.grow($0, from: 0.94, .spring(stiffness: 220, damping: 20), delay: 0.14) }
             }
         }
+    }
+
+    private func stretchCard(open: Bool, animated: Bool) {
+        laid.card = cardFrame(open: open)
+        card.stretch(to: laid.card, open: open, animated: animated)
     }
 
     /// Starts the time to rest anew, or ends it when nothing is open.
@@ -676,15 +742,18 @@ final class HomeBarView: NSView {
     private func move(to new: SystemLevel?, animated: Bool) {
         layoutSubtreeIfNeeded()
         let keys: [SystemLevel: FaceKey] = [.brightness: brightness, .volume: volume]
-        let old = [brightness, volume, camera].map(\.frame), oldChips = sessions.places, oldPlace = sessions.frame, oldNow = now.frame
+        let old = [brightness, volume, camera].map(\.frame), oldChips = sessions.places, oldPlace = sessions.frame
+        let wide = [now, usage], oldWide = wide.map(\.frame)
         var start: CGRect?
         if let new, let slider = sliders[new], slider.isHidden { start = slider.convert(key(new).frame, from: self) }
         openLevel = new
         let moves = animated && window != nil && !Motion.isReduced
         // The card takes its new place by itself, with all that is in it.
-        card.stretch(to: cardFrame, open: card.isOpen, animated: animated && !card.isHidden)
+        stretchCard(open: card.isOpen, animated: animated && !card.isHidden)
+        isContentStill = true
         needsLayout = true
         layoutSubtreeIfNeeded()
+        isContentStill = false
         for (level, slider) in sliders {
             slider.isOpen = level == new
             if level == new {
@@ -711,7 +780,7 @@ final class HomeBarView: NSView {
         for (key, frame) in zip([brightness, volume, camera], old) where key.alphaValue > 0 { key.slide(from: frame, pace) }
         sessions.slide(from: oldChips, pace)
         if sessions.frame.minX != oldPlace.minX { sessions.layer.map { Motion.follow($0, "position.x", by: oldPlace.minX - sessions.frame.minX, pace) } }
-        if !now.isHidden, now.frame != oldNow { Motion.slide(now, from: oldNow, pace) }
+        for (view, frame) in zip(wide, oldWide) where !view.isHidden && view.frame != frame { Motion.slide(view, from: frame, pace) }
     }
 
     /// The slider is home: its key takes over again.

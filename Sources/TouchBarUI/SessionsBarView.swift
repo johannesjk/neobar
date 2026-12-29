@@ -33,6 +33,8 @@ final class SessionsBarView: NSView {
     private var arrangedWidth: CGFloat = 0
     /// Chips the widths were chosen for.
     private var planned = 1
+    /// Few chips share the whole width instead of leaving some.
+    private var fills = false
     /// Not all chips fit, so there is a place for "+n".
     private var keepsMore = false
 
@@ -77,6 +79,14 @@ final class SessionsBarView: NSView {
         old.values.forEach { $0.button.removeFromSuperview() }
         countHidden(chips)
         needsLayout = true
+    }
+
+    /// Takes this width and returns how much of it the chips use.
+    func fit(_ width: CGFloat, fills: Bool) -> CGFloat {
+        if fills != self.fills { self.fills = fills; needsLayout = true }
+        if frame.width != width { setFrameSize(NSSize(width: width, height: frame.height)); needsLayout = true }
+        if bounds.width != arrangedWidth, !known.isEmpty { arrange(known) }
+        return more.stringValue.isEmpty ? slotPlaces().last.map { $0.x + $0.width } ?? 0 : width
     }
 
     /// The same, but known chips glide to their new places.
@@ -175,7 +185,7 @@ final class SessionsBarView: NSView {
     }
     private var chipWidth: CGFloat {
         let extra = slots.reduce(0) { $0 + weight($1) - 1 }
-        return max(1, min(Self.widest, (room - CGFloat(planned - 1) * Self.gap) / (CGFloat(planned) + extra)).rounded(.down))
+        return max(1, min(fills ? .infinity : Self.widest, (room - CGFloat(planned - 1) * Self.gap) / (CGFloat(planned) + extra)).rounded(.down))
     }
     private var capacity: Int {
         min(limit, max(planned, Int((room + Self.gap) / (chipWidth + Self.gap))))
@@ -190,12 +200,21 @@ final class SessionsBarView: NSView {
         moreButton.isHidden = more.stringValue.isEmpty
         moreButton.frame = NSRect(x: bounds.width - Self.moreWidth, y: 0, width: Self.moreWidth, height: height)
         more.frame = NSRect(x: 0, y: ((height - lineHeight) / 2).rounded(), width: Self.moreWidth, height: lineHeight)
+        for (slot, place) in zip(slots, slotPlaces()) {
+            slot.button.frame = NSRect(x: place.x, y: 0, width: place.width, height: height)
+        }
+    }
+
+    private func slotPlaces() -> [(x: CGFloat, width: CGFloat)] {
         let width = chipWidth
         var x: CGFloat = 0
-        for slot in slots {
-            let own = min(Self.widest * 1.2, (width * weight(slot)).rounded(.down))
-            slot.button.frame = NSRect(x: x, y: 0, width: own, height: height)
-            x += own + Self.gap
+        return slots.enumerated().map { i, slot in
+            var own = (width * weight(slot)).rounded(.down)
+            if !fills { own = min(Self.widest * 1.2, own) }
+            // The last one takes what rounding left.
+            if i == slots.count - 1, room - x - own > 0, room - x - own < CGFloat(2 * slots.count + 2) { own = room - x }
+            defer { x += own + Self.gap }
+            return (x, own)
         }
     }
 }

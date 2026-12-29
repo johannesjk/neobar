@@ -197,7 +197,7 @@ final class NowView: NSView, FingerFollower {
     override func layout() {
         super.layout()
         withoutAnimation {
-            ground.frame = CGRect(x: 0, y: 0, width: Self.wide, height: bounds.height)
+            ground.frame = CGRect(x: 0, y: 0, width: max(Self.wide, bounds.width), height: bounds.height)
             let x: CGFloat = isNarrow ? 8 : 80
             icon.frame = CGRect(origin: CGPoint(x: x, y: 0), size: WeatherFace.size)
             pile.frame = icon.frame
