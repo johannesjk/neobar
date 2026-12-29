@@ -60,6 +60,17 @@ final class FaceKey: NSView {
         }
     }
 
+    /// Already in its new frame, it comes from `old`, with the ground and the face.
+    func slide(from old: NSRect, _ pace: Motion.Pace) {
+        Motion.slide(self, from: old, pace)
+        let more = old.width - frame.width
+        for layer in [ground, light] {
+            Motion.follow(layer, "bounds.size.width", by: more, pace)
+            Motion.follow(layer, "position.x", by: more / 2, pace)
+        }
+        Motion.follow(picture, "position.x", by: more / 2, pace)
+    }
+
     // MARK: Touches
 
     override func hitTest(_ point: NSPoint) -> NSView? { takesTouches ? super.hitTest(point) : nil }

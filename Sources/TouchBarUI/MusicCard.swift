@@ -40,7 +40,10 @@ final class MusicCard: NSView {
 
     private static let buttonWidth: CGFloat = 46
     private static let openButtonWidth: CGFloat = 50
-    private static let openWordsWidth: CGFloat = 136
+    /// Of what is left beside the cover and the buttons.
+    private var openWordsWidth: CGFloat { min(136, max(60, (bounds.width - 58 - 3 * Self.openButtonWidth) * 0.42).rounded()) }
+    /// Beside an open slider there is no room for the bars.
+    private var barsAlpha: Float { isOpen || bounds.width < 200 ? 0 : 1 }
     private static let barWidth: CGFloat = 3
     private static let danceTime: TimeInterval = 5
     private static let rest: [CGFloat] = [8, 14, 10, 16, 7]
@@ -238,10 +241,10 @@ final class MusicCard: NSView {
         playPause.frame = slot(isOpen ? 2 : 1)
         previous.frame = slot(isOpen ? 3 : 1)
         next.frame = slot(1)
-        let end = barsX - 6
+        let end = bounds.width < 200 ? playPause.frame.minX - 2 : barsX - 6
         let splits = isOpen && hasLine
-        words.frame = NSRect(x: 38, y: 0, width: splits ? Self.openWordsWidth : max(0, end - 38), height: 30)
-        let lineX = 38 + Self.openWordsWidth + 12
+        words.frame = NSRect(x: 38, y: 0, width: splits ? openWordsWidth : max(0, end - 38), height: 30)
+        let lineX = 38 + openWordsWidth + 12
         // Folding, it fades out as it is.
         if isOpen || line.frame.width == 0 {
             line.frame = NSRect(x: lineX, y: 0, width: max(60, bounds.width - 3 * Self.openButtonWidth - 8 - lineX), height: 30)
@@ -271,7 +274,8 @@ final class MusicCard: NSView {
     /// Takes the new frame as one piece: the cover leads, the words trail a little, and the
     /// buttons unfold from play and pause.
     func stretch(to new: NSRect, open: Bool, animated: Bool) {
-        let views: [NSView] = [words] + buttons
+        let views: [NSView] = [words, line] + buttons
+        let opens = open && !isOpen, wasOpen = isOpen, marks = line.marks
         let old = frame, oldFrames = views.map(\.frame), oldBars = bars.map(\.position.x)
         isOpen = open
         withoutAnimation {
@@ -284,7 +288,7 @@ final class MusicCard: NSView {
             withoutAnimation {
                 extras.forEach { $0.alphaValue = open ? 1 : 0 }
                 line.alphaValue = open ? 1 : 0
-                bars.forEach { $0.opacity = open ? 0 : 1 }
+                bars.forEach { $0.opacity = barsAlpha }
             }
             updateWave()
             return
@@ -294,13 +298,16 @@ final class MusicCard: NSView {
         }
         updateWave()
         Motion.fade(line, to: open ? 1 : 0, open ? 0.3 : 0.1, delay: open ? 0.12 : 0)
-        for bar in bars { Motion.glide(bar, "opacity", to: open ? 0 : 1, .ease(open ? 0.1 : 0.2), delay: open ? 0 : 0.12) }
+        for bar in bars { Motion.glide(bar, "opacity", to: CGFloat(barsAlpha), .ease(open ? 0.1 : 0.2), delay: open ? 0 : 0.12) }
         guard !Motion.isReduced else { return }
-        let edge: Motion.Pace = open ? .spring(stiffness: 210, damping: 25) : .spring(stiffness: 150, damping: 20.5)
+        let edge: Motion.Pace = open == wasOpen ? LevelSlider.pace(opens: new.width < old.width)
+            : open ? .spring(stiffness: 210, damping: 25) : .spring(stiffness: 150, damping: 20.5)
         Motion.slide(self, from: old, edge)
-        for (view, frame) in zip(views, oldFrames) { Motion.slide(view, from: frame, edge) }
+        // Only an open card's line has a place to come from.
+        for (view, frame) in zip(views, oldFrames) where view !== line || (open && wasOpen) { Motion.slide(view, from: frame, edge) }
+        if open, wasOpen { line.follow(marks, edge) }
         for (bar, x) in zip(bars, oldBars) { Motion.follow(bar, "position.x", by: x - bar.position.x, edge) }
-        guard open else { return }
+        guard opens else { return }
         // Inertia, only where there is room behind them.
         let way = old.minX - new.minX
         for (view, stiffness) in [(artwork as NSView, CGFloat(185)), (words, 160)] {

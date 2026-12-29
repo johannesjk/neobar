@@ -33,6 +33,8 @@ final class SessionsBarView: NSView {
     private var arrangedWidth: CGFloat = 0
     /// Chips the widths were chosen for.
     private var planned = 1
+    /// Not all chips fit, so there is a place for "+n".
+    private var keepsMore = false
 
     init(limit: Int = 4) {
         self.limit = limit
@@ -52,26 +54,48 @@ final class SessionsBarView: NSView {
 
     /// Starts over with a fresh order. Call when the bar opens.
     func arrange(_ chips: [ClaudeSessionChip]) {
-        slots.forEach { $0.button.removeFromSuperview() }
+        // Buttons are kept: building them is what costs.
+        var old = Dictionary(slots.map { ($0.chip.id, $0) }, uniquingKeysWith: { a, _ in a })
         slots = []
-        let fitting = max(1, min(limit, Int((room + Self.gap) / (Self.narrowest + Self.gap))))
-        planned = min(max(chips.count, 1), fitting)
+        func fitting() -> Int { max(1, min(limit, Int((room + Self.gap) / (Self.narrowest + Self.gap)))) }
+        keepsMore = false
+        keepsMore = chips.count > fitting()
+        planned = min(max(chips.count, 1), fitting())
         known = chips
         arrangedWidth = bounds.width
-        for chip in SessionLook.sorted(chips).prefix(planned) { append(chip) }
+        for chip in SessionLook.sorted(chips).prefix(planned) {
+            if var slot = old.removeValue(forKey: chip.id) {
+                let same = !slot.gone && slot.chip.looksLike(chip)
+                slot.chip = chip
+                slot.gone = false
+                if !same { show(slot) }
+                slots.append(slot)
+            } else {
+                append(chip)
+            }
+        }
+        old.values.forEach { $0.button.removeFromSuperview() }
         countHidden(chips)
         needsLayout = true
     }
 
     /// The same, but known chips glide to their new places.
     func rearrange(_ chips: [ClaudeSessionChip]) {
-        let old = Dictionary(slots.map { ($0.chip.id, $0.button.frame) }, uniquingKeysWith: { a, _ in a })
+        let old = places
         arrange(chips)
         layoutSubtreeIfNeeded()
+        slide(from: old, .spring(stiffness: 190, damping: 22))
+    }
+
+    /// Where every chip is now, for `slide`.
+    var places: [String: NSRect] { Dictionary(slots.map { ($0.chip.id, $0.button.frame) }, uniquingKeysWith: { a, _ in a }) }
+
+    /// Chips glide from their old places to the present ones; new ones grow.
+    func slide(from old: [String: NSRect], _ pace: Motion.Pace) {
         guard window != nil, !Motion.isReduced else { return }
         for slot in slots {
             if let frame = old[slot.chip.id] {
-                Motion.slide(slot.button, from: frame, .spring(stiffness: 190, damping: 22))
+                Motion.slide(slot.button, from: frame, pace)
             } else if let layer = slot.button.layer {
                 Motion.grow(layer, from: 0.7, .spring(stiffness: 240, damping: 19))
                 Motion.follow(layer, "opacity", by: -1, .ease(0.2))
@@ -142,9 +166,9 @@ final class SessionsBarView: NSView {
 
     // MARK: Places
 
-    /// Room for chips; the places of "+n" and the side buttons are always kept.
+    /// Room for chips.
     private var room: CGFloat {
-        max(0, bounds.width - Self.moreWidth)
+        max(0, bounds.width - (keepsMore ? Self.moreWidth : 0))
     }
     private func weight(_ slot: Slot) -> CGFloat {
         isForProjects && slot.chip.session.activity == .waitingForUser && !slot.gone ? Self.emphasis : 1

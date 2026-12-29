@@ -115,7 +115,7 @@ public enum TouchFeedback: Sendable {
         displayAsleep = false
         endHold()
         words = []
-        homeView?.closePanel(animated: false)
+        homeView?.closeSlider(animated: false)
         slotKeeper?.stop()
         slotKeeper = nil
         stripWatcher?.stop()
@@ -281,7 +281,7 @@ public enum TouchFeedback: Sendable {
         if wanted != presented {
             if wanted == nil, presented == .home, trayItem != nil, !displayAsleep, let homeView {
                 // macOS only knows a hard cut, so our bar leaves first and is taken down once it is empty.
-                homeView.closePanel(animated: false)
+                homeView.closeSlider(animated: false)
                 homeView.card.isLive = false
                 homeView.setAway(true, animated: true) { [weak self] in self?.takeDownHome() }
                 return
@@ -290,7 +290,7 @@ public enum TouchFeedback: Sendable {
                 homeView?.refreshLevels()
                 homeView?.setAway(true, animated: false)
             } else {
-                homeView?.closePanel(animated: false)
+                homeView?.closeSlider(animated: false)
             }
             if let presented, let old = bars[presented] { _ = TBBridge.dismiss(old) }
             presented = nil

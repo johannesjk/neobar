@@ -18,11 +18,22 @@ extension CALayer {
 }
 
 /// A white SF Symbol as a bitmap. Template images came out grey when rendered inside a borderless button.
-func whiteSymbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .medium) -> CGImage? {
+@MainActor func whiteSymbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .medium) -> CGImage? {
     symbolBitmap(name, size: size, weight: weight, colors: [.white])
 }
 
-func symbolBitmap(_ name: String, size: CGFloat, weight: NSFont.Weight, colors: [NSColor]) -> CGImage? {
+@MainActor func symbolBitmap(_ name: String, size: CGFloat, weight: NSFont.Weight, colors: [NSColor]) -> CGImage? {
+    // Drawing a symbol is the most expensive part of building a chip, and there are only a few of them.
+    let key = "\(name) \(size) \(weight.rawValue) \(colors.map(\.description))"
+    if let known = SymbolCache.images[key] { return known }
+    let image = drawSymbol(name, size: size, weight: weight, colors: colors)
+    SymbolCache.images[key] = image
+    return image
+}
+
+@MainActor private enum SymbolCache { static var images: [String: CGImage] = [:] }
+
+private func drawSymbol(_ name: String, size: CGFloat, weight: NSFont.Weight, colors: [NSColor]) -> CGImage? {
     let config = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
         .applying(.init(paletteColors: colors))
     return NSImage(systemSymbolName: name, accessibilityDescription: nil)?

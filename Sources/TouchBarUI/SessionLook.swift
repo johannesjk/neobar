@@ -24,7 +24,7 @@ struct SessionLook {
         self.symbol = symbol; self.color = color; self.rank = rank; self.name = name; self.plural = plural
     }
 
-    func bitmap(size: CGFloat, color: NSColor? = nil) -> CGImage? {
+    @MainActor func bitmap(size: CGFloat, color: NSColor? = nil) -> CGImage? {
         symbolBitmap(symbol, size: size, weight: .bold, colors: [.black, color ?? self.color])
     }
 
@@ -57,5 +57,16 @@ struct SessionLook {
             let a = SessionLook($0.session.activity).rank, b = SessionLook($1.session.activity).rank
             return a != b ? a < b : $0.session.lastChange > $1.session.lastChange
         }
+    }
+}
+
+extension ClaudeSessionChip {
+    /// True when the bar would show the same: a time stamp or another tool changes nothing on it.
+    func looksLike(_ other: ClaudeSessionChip) -> Bool {
+        var a = self, b = other
+        guard SessionLook(a.session.activity).rank == SessionLook(b.session.activity).rank else { return false }
+        a.session.activity = b.session.activity
+        a.session.lastChange = b.session.lastChange
+        return a == b
     }
 }

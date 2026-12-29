@@ -14,6 +14,7 @@ final class UsageReader {
     private var modReading: Reading?
     private var statusLineReading: Reading?
     private var statusLineMark: StatusLine.Mark?
+    private var statusLineRead: Date?
 
     init(root: URL) {
         modFile = root.appendingPathComponent("touchbar-status/usage.json")
@@ -91,15 +92,18 @@ final class UsageReader {
     }
 
     private func loadStatusLineFile() {
+        let written = (try? FileManager.default.attributesOfItem(atPath: statusLineFile.path))?[.modificationDate] as? Date
+        // The other source alone may have changed.
+        if let written, written == statusLineRead { return }
         guard let data = try? Data(contentsOf: statusLineFile) else { statusLineReading = nil; return }
         guard let file = try? JSONDecoder().decode(StatusLine.self, from: data) else { return }
         guard let limits = file.rate_limits else { return }
         // The script also runs without a new answer from the API, e.g. after a mode change.
         // Then the numbers are as old as before.
         let mark = StatusLine.Mark(session: file.session_id, apiTime: file.cost?.total_api_duration_ms, limits: limits)
-        guard mark != statusLineMark,
-              let written = (try? FileManager.default.attributesOfItem(atPath: statusLineFile.path))?[.modificationDate]
-                as? Date else { return }
+        guard let written else { return }
+        statusLineRead = written
+        guard mark != statusLineMark else { return }
         statusLineMark = mark
         statusLineReading = Reading(
             limits: [("five_hour", limits.five_hour), ("seven_day", limits.seven_day)].compactMap { kind, window in

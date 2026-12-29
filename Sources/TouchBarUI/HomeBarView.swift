@@ -3,12 +3,16 @@ import QuartzCore
 import Shared
 
 /// Our own bar beside the figure. At the right end the large keys, then music, and in the remaining
-/// space the projects Claude works on or, when nothing runs, the limits. A slider or the music opens over all
-/// of it, always with the same way back at the left end.
+/// space the projects Claude works on or, when nothing runs, the limits. A slider opens in place of its key and
+/// the rest moves together. The music and the chats open wide, with a way back at the left end.
 final class HomeBarView: NSView {
     private static let gap: CGFloat = 8
     private static let keyWidth: CGFloat = 74
     private static let cardWidth: CGFloat = 264
+    /// Beside an open slider.
+    private static let smallKeyWidth: CGFloat = 48
+    private static let smallCardWidth: CGFloat = 172
+    private static let sliderWidth: CGFloat = 280
     private static let backWidth: CGFloat = 72
     /// The open music or overview goes back by itself after this time without a touch.
     private static let restTime: TimeInterval = 12
@@ -29,10 +33,10 @@ final class HomeBarView: NSView {
     private let brightness = FaceKey(colors: LevelSlider.colors(.brightness), label: "Helligkeit")
     private let volume = FaceKey(colors: LevelSlider.colors(.volume), label: "Lautstärke")
     private let camera = FaceKey(colors: CameraFace.colors, label: "Bildschirmfoto", pictureSize: CameraFace.size)
-    private let panel = SliderPanel()
+    private let sliders: [SystemLevel: LevelSlider] = [.brightness: LevelSlider(.brightness), .volume: LevelSlider(.volume)]
+    private(set) var openLevel: SystemLevel?
     /// Counts the transitions, so that an interrupted one does not end the next.
     private var morphs = 0
-    private let slider = LevelSlider(.volume)
     private let back = FaceKey(colors: [CGColor(gray: 0.34, alpha: 1), CGColor(gray: 0.24, alpha: 1)], label: "Zurück zur Leiste")
     private let app = FaceKey(colors: [CGColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1), CGColor(srgbRed: 0.93, green: 0.63, blue: 0.42, alpha: 1)],
                               label: "Claude öffnen")
@@ -54,10 +58,8 @@ final class HomeBarView: NSView {
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 30))
-        panel.wantsLayer = true
-        panel.addSubview(slider)
-        panel.isHidden = true
-        [sessions, usage, card, brightness, volume, camera, panel, overview, noChats, app, back].forEach(addSubview)
+        let bars = [brightness, volume].map { $0 === brightness ? sliders[.brightness]! : sliders[.volume]! }
+        ([sessions, usage, card, brightness, volume, camera] + bars + [overview, noChats, app, back]).forEach(addSubview)
         wantsLayer = true
         [sessions, usage, overview, noChats].forEach { $0.wantsLayer = true }
         fillWidth(self)
@@ -103,11 +105,15 @@ final class HomeBarView: NSView {
         }
         sessions.onMore = { [weak self] in self?.showOverview(true) }
         usage.onPress = { [weak self] in self?.showOverview(true) }
-        slider.onTouch = touched
-        slider.onTick = { [weak self] in self?.onTick?() }
-        slider.onUse = { [weak self] down in
-            self?.closing?.invalidate()
-            if !down { self?.closePanel(after: 6) }
+        for slider in bars {
+            slider.isHidden = true
+            slider.onTouch = touched
+            slider.onTick = { [weak self] in self?.onTick?() }
+            slider.onFace = { [weak self] in self?.closeSlider() }
+            slider.onUse = { [weak self] down in
+                self?.closing?.invalidate()
+                if !down, self?.openLevel != nil { self?.closeSlider(after: 4) }
+            }
         }
         card.onOpen = { [weak self] in self?.showMusic(true) }
         card.onClose = { [weak self] in self?.showMusic(false) }
@@ -130,6 +136,10 @@ final class HomeBarView: NSView {
     // MARK: Content
 
     func show(chips: [ClaudeSessionChip]) {
+        if chips.count == self.chips.count, zip(chips, self.chips).allSatisfy({ $0.looksLike($1) }) {
+            self.chips = chips
+            return
+        }
         // Chips keep their places while the same projects run.
         let projects = SessionLook.projects(chips), ids = Set(projects.map(\.id))
         let waiting = Set(projects.filter { $0.session.activity == .waitingForUser }.map(\.id))
@@ -149,7 +159,7 @@ final class HomeBarView: NSView {
     }
 
     func show(_ new: ClaudeUsage?) {
-        _ = meters.show(new)
+        if meters.show(new) { needsLayout = true }
         chooseContent()
     }
 
@@ -163,6 +173,7 @@ final class HomeBarView: NSView {
     }
 
     private func chooseContent() {
+        let hadCard = !card.isHidden
         card.isHidden = !hasMusic
         let idle = chips.allSatisfy { $0.session.activity == .sleeping }
         let turns = showsUsage != (idle && meters.count > 0)
@@ -173,7 +184,7 @@ final class HomeBarView: NSView {
         if turns, window != nil, !new.isHidden, new.alphaValue == 1, !isAway {
             new.layer.map { Motion.follow($0, "opacity", by: -1, .ease(0.3)) }
         }
-        needsLayout = true
+        if turns || hadCard != hasMusic { needsLayout = true }
     }
 
     private func placeContent() {
@@ -182,8 +193,20 @@ final class HomeBarView: NSView {
         sessions.isHidden = showsUsage || chipIDs.isEmpty || !fits
     }
 
-    private var keysX: CGFloat { bounds.width - 3 * Self.keyWidth - 2 * Self.gap }
-    private var cardX: CGFloat { keysX - Self.gap - Self.cardWidth }
+    /// The places of brightness, volume and camera, one of them perhaps as a slider.
+    private func keyFrames(open: SystemLevel?) -> [NSRect] {
+        var x = bounds.width
+        let widths: [CGFloat] = open == nil ? [Self.keyWidth, Self.keyWidth, Self.keyWidth]
+            : [open == .brightness ? Self.sliderWidth : Self.smallKeyWidth, open == .volume ? Self.sliderWidth : Self.smallKeyWidth, Self.smallKeyWidth]
+        return widths.reversed().map { width in
+            x -= width
+            defer { x -= Self.gap }
+            return NSRect(x: x, y: 0, width: width, height: bounds.height)
+        }.reversed()
+    }
+    private var keysX: CGFloat { keyFrames(open: openLevel)[0].minX }
+    private var foldedCardWidth: CGFloat { openLevel == nil ? Self.cardWidth : Self.smallCardWidth }
+    private var cardX: CGFloat { keysX - Self.gap - foldedCardWidth }
     /// Open it reaches over the chats; the keys stay within reach.
     private var cardFrame: NSRect {
         cardFrame(open: card.isOpen)
@@ -191,16 +214,19 @@ final class HomeBarView: NSView {
     private func cardFrame(open: Bool) -> NSRect {
         let left = Self.backWidth + Self.gap
         return open ? NSRect(x: left, y: 0, width: keysX - Self.gap - left, height: bounds.height)
-            : NSRect(x: cardX, y: 0, width: Self.cardWidth, height: bounds.height)
+            : NSRect(x: cardX, y: 0, width: foldedCardWidth, height: bounds.height)
     }
     private var contentWidth: CGFloat { (hasMusic ? cardX : keysX) - 2 * Self.gap }
 
     override func layout() {
         super.layout()
         let height = bounds.height
-        for (i, key) in [brightness, volume, camera].enumerated() {
-            key.frame = NSRect(x: keysX + CGFloat(i) * (Self.keyWidth + Self.gap), y: 0, width: Self.keyWidth, height: height)
+        let places = keyFrames(open: openLevel)
+        // The open slider's key waits where it was: a finger may still be on it.
+        for (key, place) in zip([brightness, volume, camera], places) where openLevel == nil || key !== self.key(openLevel!) {
+            key.frame = place
         }
+        for (level, slider) in sliders { slider.frame = keyFrames(open: level)[level == .brightness ? 0 : 1] }
         card.frame = cardFrame
         let content = NSRect(x: 0, y: 0, width: max(0, contentWidth), height: height)
         sessions.frame = content
@@ -211,9 +237,7 @@ final class HomeBarView: NSView {
         meters.frame = NSRect(x: padding, y: 0, width: wide, height: height)
         placeContent()
 
-        panel.frame = bounds
         let left = Self.backWidth + Self.gap
-        slider.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left), height: height)
         app.frame = NSRect(x: bounds.width - Self.keyWidth, y: 0, width: Self.keyWidth, height: height)
         overview.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left - Self.keyWidth), height: height)
         let line = noChats.intrinsicContentSize
@@ -231,7 +255,7 @@ final class HomeBarView: NSView {
 
     func showMusic(_ open: Bool, animated: Bool = true) {
         guard open != card.isOpen, hasMusic || !open else { return }
-        closePanel(animated: false)
+        closeSlider(animated: animated)
         if open { showOverview(false, animated: false) }
         let chats = [sessions, usage].filter { !$0.isHidden }
         layoutSubtreeIfNeeded()
@@ -261,7 +285,7 @@ final class HomeBarView: NSView {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 // Not under a finger or an open slider: that one closes first.
-                if self.panel.isOpen || self.card.isHeld { self.restLater() } else { self.goBack() }
+                if self.openLevel != nil || self.card.isHeld { self.restLater() } else { self.goBack() }
             }
         }
         timer.tolerance = 1
@@ -288,7 +312,7 @@ final class HomeBarView: NSView {
             return
         }
         if open { overviewProject = project }
-        closePanel(animated: false)
+        closeSlider(animated: false)
         isOverviewOpen = open
         let projects = Dictionary(sessions.chipViews.map { ($0.id, overview.convert($0.view.frame, from: sessions)) },
                                   uniquingKeysWith: { a, _ in a })
@@ -410,7 +434,7 @@ final class HomeBarView: NSView {
 
     /// One step back towards the usual bar. False if it already shows.
     @discardableResult func goBack() -> Bool {
-        if panel.isOpen { closePanel() } else if isOverviewOpen { showOverview(false) } else if card.isOpen { showMusic(false) } else { return false }
+        if openLevel != nil { closeSlider() } else if isOverviewOpen { showOverview(false) } else if card.isOpen { showMusic(false) } else { return false }
         return true
     }
 
@@ -441,8 +465,9 @@ final class HomeBarView: NSView {
     /// Shows the present levels on the keys.
     func refreshLevels() {
         drawLevels()
-        guard panel.isHidden else { return }
-        withoutAnimation { for key in [brightness, volume] { key.alphaValue = opacity(key) } }
+        withoutAnimation {
+            for (level, slider) in sliders where slider.isHidden { key(level).alphaValue = opacity(key(level)) }
+        }
     }
 
     private func drawLevels() {
@@ -455,27 +480,28 @@ final class HomeBarView: NSView {
     private func connect(_ key: FaceKey, _ level: SystemLevel) {
         key.onTap = { [weak self] in
             guard let self, self.open(level) else { return }
-            self.closePanel(after: 8)
+            self.closeSlider(after: 6)
         }
         key.onSlide = { [weak self, weak key] phase in
             guard let self, let key else { return }
             switch phase {
             case .began:
                 self.closing?.invalidate()
-                if self.open(level) { self.slider.begin() }
+                // Where the finger landed; the key itself waits under the slider.
+                if self.open(level) { self.sliders[level]?.begin() }
             case .moved(let distance):
-                guard self.panel.isOpen else { return }
+                guard self.openLevel == level else { return }
                 // The figure's slot adds a little way on the right.
                 let room = self.bounds.width + 60 - key.frame.minX - key.startX
-                self.slider.drag(distance, span: 260, room: room)
+                self.sliders[level]?.drag(distance, span: 260, room: room)
             case .ended:
-                self.closePanel(after: 2)
+                self.closeSlider(after: 2)
             }
         }
     }
 
     // The slider grows out of its key and shrinks back into it, always as one piece: folded it looks
-    // exactly like the key, which is hidden meanwhile. The neighbours make room and come back in turn.
+    // exactly like the key, which is hidden meanwhile. Everything else moves together and back in one go.
 
     private func key(_ level: SystemLevel) -> FaceKey { level == .brightness ? brightness : volume }
 
@@ -485,111 +511,81 @@ final class HomeBarView: NSView {
         return (view === brightness && SystemLevel.brightness.value == nil) || (view === volume && SystemLevel.volume.value == nil) ? 0.35 : 1
     }
 
-    /// What the open slider replaces.
-    private var neighbours: [NSView] {
-        [brightness, volume, camera, card, sessions, usage].filter { $0 !== key(slider.level) }
+    private func place(of level: SystemLevel) -> CGRect {
+        let place = keyFrames(open: openLevel)[level == .brightness ? 0 : 1]
+        return sliders[level]!.convert(place, from: self)
     }
-
-    private func place(of level: SystemLevel) -> CGRect { slider.convert(key(level).frame, from: self) }
 
     @discardableResult private func open(_ level: SystemLevel) -> Bool {
         guard level.value != nil else { return false }
-        if panel.isOpen {
-            slider.level = level
-            slider.refresh()
-            return true
-        }
-        // Another key was tapped while the slider was still going home.
-        if !panel.isHidden, slider.level != level { hidePanel() }
-        let fresh = panel.isHidden
-        morphs += 1
-        panel.isOpen = true
-        panel.isHidden = false
-        slider.level = level
-        layoutSubtreeIfNeeded()
-        slider.refresh()
-        showBack(true, animated: true)
-        let key = key(level)
-        guard window != nil, !Motion.isReduced else {
-            slider.fold(into: nil, animated: false)
-            withoutAnimation {
-                key.alphaValue = 0
-                neighbours.forEach { $0.alphaValue = 0 }
-                panel.alphaValue = 1
-            }
-            if window != nil, let layer = panel.layer { Motion.follow(layer, "opacity", by: -1, .ease(0.2)) }
-            return true
-        }
-        if fresh { slider.fold(into: place(of: level), animated: false) }
-        withoutAnimation { key.alphaValue = 0 }
-        slider.fold(into: nil, animated: true)
-        for view in neighbours { Motion.fade(view, to: 0, 0.16) }
+        if openLevel != level { move(to: level, animated: true) } else { sliders[level]?.refresh() }
         return true
     }
 
-    func closePanel(animated: Bool = true) {
+    func closeSlider(animated: Bool = true) {
         closing?.invalidate()
         closing = nil
-        guard panel.isOpen || (!animated && !panel.isHidden) else { return }
-        panel.isOpen = false
-        showBack(card.isOpen || isOverviewOpen, animated: animated)
-        drawLevels()
-        guard animated, window != nil else {
-            hidePanel()
-            return
-        }
-        morphs += 1
-        let now = morphs
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.morphs == now else { return }
-                self.hidePanel()
-            }
-        }
-        if Motion.isReduced {
-            Motion.fade(panel, to: 0, 0.2)
-            for view in neighbours + [key(slider.level)] {
-                Motion.fade(view, to: opacity(view), 0.2)
-            }
-        } else {
-            slider.fold(into: place(of: slider.level), animated: true)
-            // The slider uncovers the far ones first.
-            let home = key(slider.level).frame.midX
-            let back = neighbours.filter { !$0.isHidden && $0.alphaValue < opacity($0) }
-                .sorted { abs($0.frame.midX - home) > abs($1.frame.midX - home) }
-            for (i, view) in back.enumerated() {
-                let delay = 0.1 + 0.06 * Double(i)
-                Motion.fade(view, to: opacity(view), 0.22, delay: delay)
-                view.layer.map { Motion.grow($0, from: 0.88, .spring(stiffness: 220, damping: 18), delay: delay) }
-            }
-        }
-        CATransaction.commit()
-    }
-
-    /// Everything as it is at rest.
-    private func hidePanel() {
-        morphs += 1
-        panel.isHidden = true
-        withoutAnimation {
-            panel.alphaValue = 1
-            for view in neighbours + [key(slider.level)] { view.alphaValue = opacity(view) }
+        if openLevel != nil {
+            drawLevels()
+            move(to: nil, animated: animated)
+        } else if !animated {
+            sliders.keys.forEach(settle)
         }
     }
 
-    private func closePanel(after delay: TimeInterval) {
+    private func move(to new: SystemLevel?, animated: Bool) {
+        layoutSubtreeIfNeeded()
+        let keys: [SystemLevel: FaceKey] = [.brightness: brightness, .volume: volume]
+        let old = [brightness, volume, camera].map(\.frame), oldChips = sessions.places
+        var start: CGRect?
+        if let new, let slider = sliders[new], slider.isHidden { start = slider.convert(key(new).frame, from: self) }
+        openLevel = new
+        let moves = animated && window != nil && !Motion.isReduced
+        // The card takes its new place by itself, with all that is in it.
+        card.stretch(to: cardFrame, open: card.isOpen, animated: animated && !card.isHidden)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        for (level, slider) in sliders {
+            slider.isOpen = level == new
+            if level == new {
+                slider.isHidden = false
+                slider.refresh()
+                if let start { slider.fold(into: start, animated: false) }
+                withoutAnimation { keys[level]?.alphaValue = 0 }
+                slider.fold(into: nil, animated: moves)
+            } else if !slider.isHidden {
+                guard moves else { settle(level); continue }
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.sliders[level]?.isSettled == true else { return }
+                        self.settle(level)
+                    }
+                }
+                slider.fold(into: place(of: level), animated: true)
+                CATransaction.commit()
+            }
+        }
+        guard moves else { return }
+        let pace = LevelSlider.pace(opens: new != nil)
+        for (key, frame) in zip([brightness, volume, camera], old) where key.alphaValue > 0 { key.slide(from: frame, pace) }
+        sessions.slide(from: oldChips, pace)
+    }
+
+    /// The slider is home: its key takes over again.
+    private func settle(_ level: SystemLevel) {
+        guard openLevel != level, let slider = sliders[level], !slider.isHidden else { return }
+        slider.isHidden = true
+        withoutAnimation { key(level).alphaValue = opacity(key(level)) }
+    }
+
+    private func closeSlider(after delay: TimeInterval) {
         closing?.invalidate()
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closePanel() }
+            MainActor.assumeIsolated { self?.closeSlider() }
         }
         timer.tolerance = delay / 5
         RunLoop.main.add(timer, forMode: .common)
         closing = timer
     }
-}
-
-/// The slider's ground. While it shrinks back into its key, touches already belong to what is below.
-private final class SliderPanel: NSView {
-    var isOpen = false
-    override func hitTest(_ point: NSPoint) -> NSView? { isOpen ? super.hitTest(point) : nil }
 }

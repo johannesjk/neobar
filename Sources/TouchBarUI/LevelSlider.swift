@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 
 /// A coloured slider whose knob is a little face: a sun that wakes up as the display gets brighter,
-/// a speaker that sings, with more waves the louder it gets. Moves only with the finger; at rest nothing runs.
+/// a speaker that sings, with more waves the louder it gets. A tap on the face closes it. Moves only with the finger; at rest nothing runs.
 final class LevelSlider: NSView {
     private static let knob: CGFloat = 30
     static let keyRadius: CGFloat = 10
@@ -12,6 +12,13 @@ final class LevelSlider: NSView {
     var onTouch: (() -> Void)?
     /// The knob passed one of 16 steps.
     var onTick: (() -> Void)?
+    /// A tap on the face.
+    var onFace: (() -> Void)?
+    /// While it shrinks back into its key, touches already belong to what is below.
+    var isOpen = false
+    /// No movement is left. Counts from the last fold.
+    var isSettled: Bool { folds == 0 }
+    private var folds = 0
     /// A finger is on the slider (true) or just left it (false).
     var onUse: ((Bool) -> Void)?
 
@@ -30,6 +37,7 @@ final class LevelSlider: NSView {
 
     // One touch.
     private var startX: CGFloat = 0
+    private var onKnob = false
     private var startValue: Double = 0
     private var startTime: TimeInterval = 0
     private var moved = false
@@ -121,12 +129,15 @@ final class LevelSlider: NSView {
         place()
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? { isOpen ? super.hitTest(point) : nil }
+
     override func touchesBegan(with event: NSEvent) {
         guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
         touchID = touch.identity
         startX = touch.location(in: self).x
         startTime = event.timestamp
         moved = false
+        onKnob = abs(startX - face.position.x) < 24
         onTouch?()
         onUse?(true)
         begin()
@@ -144,7 +155,13 @@ final class LevelSlider: NSView {
     override func touchesEnded(with event: NSEvent) {
         guard event.touches(matching: .ended, in: self).contains(where: { $0.identity.isEqual(touchID) }) else { return }
         touchID = nil
-        if !moved, event.timestamp - startTime < 0.35 { tapped() }
+        if !moved, event.timestamp - startTime < 0.35 {
+            if onKnob {
+                onFace?()
+                return
+            }
+            tapped()
+        }
         onUse?(false)
     }
 
@@ -206,6 +223,10 @@ final class LevelSlider: NSView {
 
     // MARK: Growing out of a key and back
 
+    static func pace(opens: Bool) -> Motion.Pace {
+        opens ? .spring(stiffness: 230, damping: 25) : .spring(stiffness: 150, damping: 20.5)
+    }
+
     /// While folded the slider looks exactly like its key. `key` is that key's place, nil unfolds.
     func fold(into key: CGRect?, animated: Bool) {
         let target = key ?? bounds, faceX = face.position.x
@@ -216,7 +237,11 @@ final class LevelSlider: NSView {
             return
         }
         // Opening is quick to answer the finger, closing takes its time. The face lags a little and settles.
-        let edge: Motion.Pace = key == nil ? .spring(stiffness: 230, damping: 25) : .spring(stiffness: 150, damping: 20.5)
+        let edge = Self.pace(opens: key == nil)
+        folds += 1
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in MainActor.assumeIsolated { self?.folds -= 1 } }
+        defer { CATransaction.commit() }
         let friend: Motion.Pace = key == nil ? .spring(stiffness: 190, damping: 20) : .spring(stiffness: 135, damping: 16.5)
         for layer in [pill, skin] {
             Motion.glide(layer, "position.x", to: target.midX, edge)

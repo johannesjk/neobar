@@ -96,6 +96,18 @@ final class SongLine: NSView {
         Motion.glide(grip, "transform.scale.x", to: held ? 1.5 : 1, .spring(stiffness: 420, damping: 22))
     }
 
+    /// Edges of the parts, for `follow`.
+    var marks: [CGFloat] { [played.bounds.width, grip.position.x, ahead.frame.minX, ahead.frame.maxX] }
+
+    /// After a change of width the parts come from their old places.
+    func follow(_ old: [CGFloat], _ pace: Motion.Pace) {
+        let new = marks, by = zip(old, new).map { $0 - $1 }
+        Motion.follow(played, "bounds.size.width", by: by[0], pace)
+        Motion.follow(grip, "position.x", by: by[1], pace)
+        Motion.follow(ahead, "position.x", by: (by[2] + by[3]) / 2, pace)
+        Motion.follow(ahead, "bounds.size.width", by: by[3] - by[2], pace)
+    }
+
     override func layout() {
         super.layout()
         if bounds.width != drawnWidth {
