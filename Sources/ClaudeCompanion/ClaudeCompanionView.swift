@@ -47,7 +47,9 @@ import Shared
            CACurrentMediaTime() - lastMotion > Self.blinkInterval, mayMove(into: new) {
             var shut = Pose.rest(new)
             shut.eyes = .closed
-            play([(0, shut), (0.13, shut), (0.2, .rest(new))])
+            shut.grow = 0.88
+            shut.spin = 14
+            play(Theme.isPlain ? [(0, .rest(new)), (0.2, shut), (0.5, .rest(new))] : [(0, shut), (0.13, shut), (0.2, .rest(new))])
         }
         refreshFigure()
         refreshUsage()
@@ -74,6 +76,12 @@ import Shared
     public func setUsage(_ new: ClaudeUsage?) {
         usage = new
         refreshUsage()
+    }
+
+    /// Draws everything anew in the theme that is now current.
+    public func themeChanged() {
+        companionView.soften()
+        redraw()
     }
 
     private func redraw() {
@@ -186,7 +194,12 @@ import Shared
                 $0.translateBy(x: 0, y: 4.5)
                 $0.scaleBy(x: 0.7, y: 0.7)
             }
-            PotFigure.draw(pose, tint: tag?.color, initials: form == .small ? tag?.initials : nil, in: $0)
+            let initials = form == .small ? tag?.initials : nil
+            if Theme.isPlain {
+                SparkFigure.draw(pose, initials: initials, tint: tag?.color, in: $0)
+            } else {
+                PotFigure.draw(pose, tint: tag?.color, initials: initials, in: $0)
+            }
         }
     }
 
@@ -309,6 +322,14 @@ import Shared
         figure.frame = CGRect(origin: origin, size: PotFigure.size)
         usage.frame = CGRect(origin: CGPoint(x: origin.x + form.textX(noticed: noticed), y: origin.y), size: form.textSize(noticed: noticed))
         CATransaction.commit()
+    }
+
+    /// What comes next fades in over what is there.
+    func soften() {
+        guard window != nil else { return }
+        let fade = CATransition()
+        fade.duration = 0.35
+        layer?.add(fade, forKey: "theme")
     }
 
     override func viewDidMoveToWindow() {

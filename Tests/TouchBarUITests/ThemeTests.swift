@@ -1,0 +1,160 @@
+import AppKit
+import Testing
+import Shared
+@testable import ClaudeCompanion
+@testable import TouchBarUI
+
+@MainActor @Suite(.serialized) struct ThemeTests {
+    init() {
+        _ = NSApplication.shared
+        SystemLevel.pretend = .init(levels: [.brightness: 0.6, .volume: 0.45])
+        Theme.current = .playful
+    }
+
+    private static func pixels(_ image: CGImage?) -> Data? { image?.dataProvider?.data as Data? }
+
+    /// Every picture differs between the themes, and coming back gives exactly the old one.
+    @Test func everyPictureFollowsTheTheme() {
+        func all() -> [Data?] {
+            var images = [CameraFace.draw(open: true), CameraFace.draw(open: false), WeatherFace.picture(WeatherFace.calendar)]
+            for level in SystemLevel.allCases { images += [0, 0.5, 1].map { LevelFace.draw(level, $0) } }
+            for sky in [Sky.clear, .fair, .cloudy, .rain] { images += [true, false].map { day in WeatherFace.picture { WeatherFace.draw($0, sky, day: day) } } }
+            images += ClaudeActivity.allCases.map { ClaudeCompanion.image(.rest($0), form: .main) }
+            images += [nil, .off, .transparency, .adaptive, .cancelling].map { BudFace.draw($0, level: 60) }
+            return images.map(Self.pixels)
+        }
+        defer { Theme.current = .playful }
+        let playful = all()
+        Theme.current = .plain
+        let plain = all()
+        Theme.current = .playful
+        #expect(!playful.contains(nil) && !plain.contains(nil))
+        #expect(zip(playful, plain).allSatisfy { $0 != $1 })
+        #expect(all() == playful)
+    }
+
+    @Test func statesDifferInThePlainTheme() {
+        defer { Theme.current = .playful }
+        Theme.current = .plain
+        #expect(Set(ClaudeActivity.allCases.map { Self.pixels(ClaudeCompanion.image(.rest($0), form: .main)) }).count == ClaudeActivity.allCases.count)
+        // Each movement ends in the still it is followed by.
+        for activity in ClaudeActivity.allCases where activity != .sleeping {
+            let last = ClaudeCompanion.frames(Pose.keys(from: .rest(.sleeping), into: activity), form: .main).last
+            #expect(Self.pixels(last) == Self.pixels(ClaudeCompanion.image(.rest(activity), form: .main)))
+        }
+    }
+
+    @Test func nothingMovesWhenTheThemeChanges() {
+        defer { Theme.current = .playful }
+        let bar = HomeBarView()
+        bar.frame = NSRect(x: 0, y: 0, width: 900, height: 30)
+        bar.layoutSubtreeIfNeeded()
+        let places = bar.subviews.map(\.frame)
+        Theme.current = .plain
+        bar.themeChanged()
+        bar.needsLayout = true
+        bar.layoutSubtreeIfNeeded()
+        #expect(bar.subviews.map(\.frame) == places)
+    }
+
+    // MARK: Pictures with sample content, for looking at: NEOBAR_PICTURES=folder Scripts/test.sh --filter pictures
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["NEOBAR_PICTURES"] != nil)) func pictures() async throws {
+        let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NEOBAR_PICTURES"]!)
+        defer { Theme.current = .playful }
+        for theme in Theme.allCases {
+            Theme.current = theme
+            // The views are kept, and all of them settle at the same time.
+            var stages: [(stage: NSView, keep: [AnyObject])] = []
+            let states: [(ClaudeActivity, (HomeBarView) -> Void)] = [
+                (.waitingForUser, { _ in }),
+                (.usingTool, { Self.key($0, "Lautstärke")?.onTap?() }),
+                (.thinking, { Self.key($0, "Helligkeit")?.onTap?() }),
+                (.finished, { $0.setClaudeInFront(false) }),
+                (.sleeping, { $0.setClaudeInFront(false); $0.showHours(true, animated: false) }),
+                (.failed, { $0.showMusic(true, animated: false) }),
+                (.sleeping, { $0.showOverview(true, animated: false) }),
+                (.thinking, { $0.show(Self.buds) }),
+                (.thinking, { $0.show(Self.buds); $0.showBuds(true, animated: false) }),
+            ]
+            for (activity, change) in states {
+                let bar = HomeBarView(), companion = ClaudeCompanion(), stage = NSView(frame: NSRect(x: 0, y: 0, width: 1004, height: 30))
+                let window = NSWindow(contentRect: stage.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: .darkAqua)
+                stage.wantsLayer = true
+                window.contentView = stage
+                bar.frame = NSRect(x: 0, y: 0, width: 916, height: 30)
+                companion.view.frame = NSRect(x: 933, y: 0, width: 71, height: 30)
+                [bar, companion.view].forEach(stage.addSubview)
+                Self.fill(bar)
+                companion.setUsage(Self.usage)
+                companion.setActivity(activity)
+                bar.layoutSubtreeIfNeeded()
+                change(bar)
+                bar.needsLayout = true
+                stage.layoutSubtreeIfNeeded()
+                stage.displayIfNeeded()
+                stages.append((stage, [bar, companion, window]))
+            }
+            try await Task.sleep(for: .milliseconds(1500))
+            let rows = stages.compactMap { row -> CGImage? in
+                row.stage.displayIfNeeded()
+                return Self.shot(row.stage)
+            }
+            try Self.save(rows, to: folder.appending(path: "leiste-\(theme.rawValue).png"))
+        }
+    }
+
+    private static let buds = BudsState(mode: .cancelling, left: .init(level: 82), right: .init(level: 76), box: .init(level: 55))
+    private static let usage = ClaudeUsage(limits: [.init(name: "5 Std.", usedPercent: 42, resetsAt: Date() + 7200),
+                                                    .init(name: "Woche", usedPercent: 28, resetsAt: Date() + 300_000)], measuredAt: Date())
+
+    private static func key(_ bar: HomeBarView, _ label: String) -> FaceKey? {
+        bar.subviews.compactMap { $0 as? FaceKey }.first { $0.accessibilityLabel() == label }
+    }
+
+    private static func fill(_ bar: HomeBarView) {
+        let now = Date()
+        func chip(_ name: String, _ activity: ClaudeActivity, _ color: Int) -> ClaudeSessionChip {
+            .init(session: .init(id: name, activity: activity, lastChange: now, project: name, title: "Beispielchat", hostSessionID: nil), colorIndex: color)
+        }
+        bar.show(chips: [chip("Projekt Eins", .waitingForUser, 0), chip("Projekt Zwei", .finished, 1)])
+        bar.show(usage)
+        let start = Calendar.current.dateInterval(of: .hour, for: now)!.end
+        let skies: [Sky] = [.cloudy, .clear, .fair, .fog, .drizzle, .rain, .showers, .snow, .storm, .cloudy, .clear, .fair]
+        bar.show(Forecast(place: "Beispielstadt", degrees: 6, sky: .fair, isDay: true, low: -5, high: 7, hours: skies.enumerated().map {
+            .init(start: start + Double($0.offset) * 3600, degrees: 6 - Double($0.offset), sky: $0.element, isDay: $0.offset < 9, rainChance: 60)
+        }))
+        let cover = NSImage(size: NSSize(width: 120, height: 120), flipped: false) { place in
+            NSGradient(colors: [NSColor(srgbRed: 0.45, green: 0.25, blue: 0.45, alpha: 1), NSColor(srgbRed: 0.12, green: 0.09, blue: 0.32, alpha: 1)])?.draw(in: place, angle: 90)
+            NSColor(srgbRed: 1, green: 0.83, blue: 0.58, alpha: 1).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 66, y: 60, width: 36, height: 36)).fill()
+            return true
+        }
+        bar.show(track: NowPlayingInfo(title: "Nachtfahrt", artist: "Beispielband", isPlaying: true, bundleID: "example", duration: 240, elapsed: 90, timestamp: now),
+                 artwork: ArtworkStyle(image: cover))
+    }
+
+    private static func shot(_ view: NSView) -> CGImage? {
+        guard let c = context(view.bounds.size), let layer = view.layer else { return nil }
+        layer.render(in: c)
+        return c.makeImage()
+    }
+
+    private static func context(_ size: CGSize) -> CGContext? {
+        let c = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2), bitsPerComponent: 8, bytesPerRow: 0,
+                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        c?.scaleBy(x: 2, y: 2)
+        return c
+    }
+
+    private static func save(_ rows: [CGImage], to file: URL) throws {
+        let size = CGSize(width: 1034, height: 15 + 45 * rows.count)
+        guard let c = context(size) else { return }
+        c.setFillColor(.black)
+        c.fill(CGRect(origin: .zero, size: size))
+        for (i, row) in rows.enumerated() { c.draw(row, in: CGRect(x: 15, y: size.height - 45 * CGFloat(i + 1), width: 1004, height: 30)) }
+        try c.makeImage().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }?.write(to: file)
+    }
+}

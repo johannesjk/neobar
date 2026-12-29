@@ -29,7 +29,7 @@ final class ModeSwitch: NSView, FingerFollower {
         layer?.roundCorners(10)
         layer?.masksToBounds = true
         layer?.backgroundColor = NSColor.pill.cgColor
-        ground.colors = BudFace.colors
+        ground.colors = BudFace.choice
         ground.startPoint = CGPoint(x: 0, y: 0.5)
         ground.endPoint = CGPoint(x: 1, y: 0.5)
         ground.roundCorners(10)
@@ -72,6 +72,8 @@ final class ModeSwitch: NSView, FingerFollower {
         setAccessibilityValue(new?.title ?? "nicht verfügbar")
         if touchID == nil { place(animated: animated) }
     }
+
+    func themeChanged() { withoutAnimation { ground.colors = BudFace.choice } }
 
     override func layout() {
         super.layout()

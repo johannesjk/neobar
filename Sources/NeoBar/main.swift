@@ -47,6 +47,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { defaults.object(forKey: "haptics") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "haptics") }
     }
+    private var theme: Theme {
+        get { defaults.string(forKey: "theme").flatMap(Theme.init) ?? .playful }
+        set {
+            defaults.set(newValue.rawValue, forKey: "theme")
+            Theme.current = newValue
+            companion.themeChanged()
+            presenter.themeChanged()
+        }
+    }
     private var blockedApps: Set<String> {
         get { Set(defaults.stringArray(forKey: "blockedApps") ?? []) }
         set {
@@ -56,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Theme.current = theme
+        companion.themeChanged()
+        presenter.themeChanged()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled",
                                            accessibilityDescription: "NeoBar")
@@ -370,6 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, "NeoBar-Leiste in \(app.localizedName ?? id)", #selector(toggleHomeItem))
                 .state = ownKeysApps.contains(id) ? .off : .on
         }
+        addThemes(menu)
         if TrackpadHaptics.shared.isSupported {
             add(menu, "Vibration beim Antippen", #selector(toggleHaptics)).state = hapticsOn ? .on : .off
         }
@@ -383,6 +396,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "Musiksteuerung erlauben …", #selector(allowMusic))
         menu.addItem(.separator())
         add(menu, "Beenden und Touch Bar zurückgeben", #selector(quit))
+    }
+
+    private func addThemes(_ menu: NSMenu) {
+        let choices = NSMenu()
+        for theme in Theme.allCases {
+            let item = add(choices, theme.title, #selector(chooseTheme(_:)))
+            item.representedObject = theme.rawValue
+            item.state = theme == self.theme ? .on : .off
+        }
+        let item = NSMenuItem(title: "Design", action: nil, keyEquivalent: "")
+        item.submenu = choices
+        menu.addItem(item)
+    }
+
+    @objc private func chooseTheme(_ sender: NSMenuItem) {
+        guard let new = (sender.representedObject as? String).flatMap(Theme.init), new != theme else { return }
+        theme = new
     }
 
     @discardableResult

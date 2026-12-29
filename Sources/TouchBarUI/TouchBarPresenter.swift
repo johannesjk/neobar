@@ -150,6 +150,9 @@ public enum TouchFeedback: Sendable {
 
     /// Puts `view` into the Claude button in place of the plain icon. Works before and after install().
     /// The view is resized to the button, 56 to 71 x 30 points.
+    /// `Theme.current` is another one now.
+    public func themeChanged() { homeView?.themeChanged() }
+
     public func setCompanionView(_ view: NSView) {
         companion = view
         (isCovered ? coverStage.claude : strip?.claude)?.content = view

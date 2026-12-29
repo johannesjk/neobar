@@ -95,6 +95,11 @@ final class NowView: NSView, FingerFollower {
         if arrives, window != nil, !isHidden, !Motion.isReduced { Motion.follow(pile, "position.y", by: 12, .spring(stiffness: 160, damping: 8)) }
     }
 
+    func themeChanged() {
+        soften()
+        showContent()
+    }
+
     /// The next content fades in over the old one.
     private func soften() {
         guard window != nil, !isHidden else { return }
@@ -116,13 +121,13 @@ final class NowView: NSView, FingerFollower {
         var colors = [CGColor(gray: 0.24, alpha: 1), CGColor(gray: 0.30, alpha: 1)]
         withoutAnimation { icon.isHidden = battery != nil || appointment != nil || forecast == nil; pile.isHidden = !icon.isHidden }
         if let appointment {
-            colors = [CGColor(srgbRed: 0.42, green: 0.16, blue: 0.62, alpha: 1), CGColor(srgbRed: 0.80, green: 0.26, blue: 0.52, alpha: 1)]
+            colors = Theme.isPlain ? PlainFaces.pair((0.22, 0.20, 0.38), (0.31, 0.28, 0.52)) : PlainFaces.pair((0.42, 0.16, 0.62), (0.80, 0.26, 0.52))
             pile.contents = WeatherFace.picture(WeatherFace.calendar)
             let title = appointment.title.allSatisfy(\.isWhitespace) ? "Termin" : appointment.title
             main.stringValue = isNarrow ? Self.countdown(appointment.start, now: now, short: true) : title
             more.stringValue = Self.countdown(appointment.start, now: now, short: false)
         } else if let battery {
-            colors = [CGColor(srgbRed: 0.62, green: 0.13, blue: 0.16, alpha: 1), CGColor(srgbRed: 0.86, green: 0.30, blue: 0.22, alpha: 1)]
+            colors = Theme.isPlain ? PlainFaces.pair((0.42, 0.12, 0.13), (0.56, 0.18, 0.17)) : PlainFaces.pair((0.62, 0.13, 0.16), (0.86, 0.30, 0.22))
             pile.contents = whiteSymbol("battery.25percent", size: 17)
             main.stringValue = isNarrow ? "\(battery.percent) %" : "\(battery.percent) % Akku"
             more.stringValue = battery.minutesLeft.map { "noch \($0 / 60):\(String(format: "%02d", $0 % 60)) Std." } ?? "bitte laden"

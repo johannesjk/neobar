@@ -98,6 +98,19 @@ final class BudsBarView: NSView {
         guess = timer
     }
 
+    func themeChanged() {
+        withoutAnimation { skin.colors = BudFace.colors }
+        modes.themeChanged()
+        drawFace()
+    }
+
+    private func drawFace() {
+        withoutAnimation {
+            face.contents = state.flatMap { BudFace.draw($0.mode, level: nil) }
+            ring.contents = state.flatMap { state in state.least.flatMap { BudFace.draw(state.mode, level: $0.level, onlyRing: true) } }
+        }
+    }
+
     private func apply(_ new: BudsState) {
         let old = state, animated = window != nil && isOpen
         guard new != old else { return }
@@ -107,11 +120,8 @@ final class BudsBarView: NSView {
         right.show(new.right, isAside: new.isRightInCase, animated: animated)
         box.show(new.box, isAside: false, animated: animated)
         modes.show(new.mode, animated: animated)
-        withoutAnimation {
-            face.contents = BudFace.draw(new.mode, level: nil)
-            ring.contents = new.least.flatMap { BudFace.draw(new.mode, level: $0.level, onlyRing: true) }
-            if !isOpen { face.transform = keyScale }
-        }
+        drawFace()
+        if !isOpen { withoutAnimation { face.transform = keyScale } }
         if animated, new.mode != old?.mode, !Motion.isReduced { Motion.squeeze(face, to: 0.78) }
         if (new.box == nil) != (old?.box == nil) {
             needsLayout = true

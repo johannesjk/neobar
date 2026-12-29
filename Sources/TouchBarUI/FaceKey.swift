@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import Shared
 
 /// A large coloured key with a little character on it. Tells a tap from a slide: a finger that rests
 /// for a moment or moves sideways slides, and may then leave the key.
@@ -47,6 +48,11 @@ final class FaceKey: NSView, FingerFollower {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    var colors: [CGColor] {
+        get { ground.colors as? [CGColor] ?? [] }
+        set { withoutAnimation { ground.colors = newValue } }
+    }
 
     func show(_ image: CGImage?) { withoutAnimation { picture.contents = image } }
 
@@ -168,8 +174,9 @@ final class FaceKey: NSView, FingerFollower {
 /// The camera character, 40 x 30 points at 2x.
 enum CameraFace {
     static let size = CGSize(width: 40, height: 30)
-    static let colors = [CGColor(srgbRed: 0.10, green: 0.62, blue: 0.66, alpha: 1),
-                         CGColor(srgbRed: 0.36, green: 0.84, blue: 0.62, alpha: 1)]
+    static var colors: [CGColor] {
+        Theme.isPlain ? PlainFaces.key : PlainFaces.pair((0.10, 0.62, 0.66), (0.36, 0.84, 0.62))
+    }
 
     static func draw(open: Bool) -> CGImage? {
         guard let c = CGContext(data: nil, width: 80, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
@@ -177,6 +184,10 @@ enum CameraFace {
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.scaleBy(x: 2, y: 2)
         c.setLineCap(.round)
+        guard !Theme.isPlain else {
+            PlainFaces.camera(c, open: open)
+            return c.makeImage()
+        }
         func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: 1) }
         func box(_ rect: CGRect, _ radius: CGFloat, _ color: CGColor) {
             c.setFillColor(color)

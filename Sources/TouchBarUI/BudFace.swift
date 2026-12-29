@@ -4,7 +4,9 @@ import Shared
 /// The buds character, 30 x 30 points at 2x: a round earbud with its ear tip. It shuts its eyes when it keeps the
 /// noise out, looks about when it lets the world in, winks when it decides by itself, and sleeps when nobody wears it.
 @MainActor enum BudFace {
-    static let colors = [CGColor(srgbRed: 0.93, green: 0.30, blue: 0.52, alpha: 1), CGColor(srgbRed: 1, green: 0.60, blue: 0.55, alpha: 1)]
+    static var colors: [CGColor] { Theme.isPlain ? PlainFaces.key : PlainFaces.pair((0.93, 0.30, 0.52), (1, 0.60, 0.55)) }
+    /// Behind the chosen noise mode.
+    static var choice: [CGColor] { Theme.isPlain ? PlainFaces.track(.volume) : colors }
     private static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
     private static let ink = rgb(0.30, 0.08, 0.20), cream = rgb(1, 0.97, 0.91), blush = rgb(1, 0.66, 0.62)
     private static let tip = rgb(0.45, 0.13, 0.30), low = rgb(1, 0.86, 0.25)
@@ -17,7 +19,7 @@ import Shared
     static func draw(_ mode: BudsState.Mode?, level: Int?, onlyRing: Bool = false) -> CGImage? {
         // The ring needs no finer steps than its pixels.
         let step = level.map { ($0 + 2) / 4 }
-        let key = "\(mode?.rawValue ?? "-") \(step ?? -1) \(level.map { $0 <= 20 } ?? false) \(onlyRing)"
+        let key = "\(Theme.current) \(mode?.rawValue ?? "-") \(step ?? -1) \(level.map { $0 <= 20 } ?? false) \(onlyRing)"
         if let known = drawn[key] { return known }
         guard let c = CGContext(data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -34,8 +36,10 @@ import Shared
             c.scaleBy(x: scaleInRing, y: scaleInRing)
         }
         if !onlyRing {
-            bud(c)
-            face(c, mode)
+            if Theme.isPlain { PlainFaces.bud(c, mode) } else {
+                bud(c)
+                face(c, mode)
+            }
         }
         let image = c.makeImage()
         if drawn.count > 60 { drawn = [:] }

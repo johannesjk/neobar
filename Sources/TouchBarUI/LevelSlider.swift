@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import Shared
 
 /// A coloured slider whose knob is a little face: a sun that wakes up as the display gets brighter,
 /// a speaker that sings, with more waves the louder it gets. A tap on the face closes it. Moves only with the finger; at rest nothing runs.
@@ -211,16 +212,20 @@ final class LevelSlider: NSView, FingerFollower {
 
     // MARK: Looks
 
+    /// The key it grows out of.
+    static func keyColors(_ level: SystemLevel) -> [CGColor] { Theme.isPlain ? PlainFaces.key : colors(level) }
+
     static func colors(_ level: SystemLevel) -> [CGColor] {
-        level == .brightness
+        guard !Theme.isPlain else { return PlainFaces.track(level) }
+        return level == .brightness
             ? [CGColor(srgbRed: 0.98, green: 0.42, blue: 0.24, alpha: 1), CGColor(srgbRed: 1.00, green: 0.82, blue: 0.30, alpha: 1)]
             : [CGColor(srgbRed: 0.30, green: 0.45, blue: 1.00, alpha: 1), CGColor(srgbRed: 0.86, green: 0.42, blue: 0.96, alpha: 1)]
     }
 
-    private func restyle() {
+    func restyle() {
         withoutAnimation {
             track.colors = Self.colors(level)
-            skin.colors = Self.colors(level)
+            skin.colors = Self.keyColors(level)
         }
         shownFace = nil
         setAccessibilityLabel(level == .brightness ? "Helligkeit" : "Lautstärke")
@@ -309,13 +314,23 @@ enum LevelFace {
     static func draw(_ level: SystemLevel, step: Int) -> CGImage? { draw(level, Double(step) / 80) }
 
     static func draw(_ level: SystemLevel, _ value: Double) -> CGImage? {
+        picture { c in
+            switch level {
+            case .brightness: Theme.isPlain ? PlainFaces.sun(c, value) : sun(c, value)
+            case .volume: Theme.isPlain ? PlainFaces.speaker(c, value) : VolumeFace.draw(c, value)
+            }
+        }
+    }
+
+    /// 30 x 30 points at 2x, drawn around the middle.
+    static func picture(_ draw: (CGContext) -> Void) -> CGImage? {
         guard let c = CGContext(data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.scaleBy(x: 2, y: 2)
         c.translateBy(x: 15, y: 15)
         c.setLineCap(.round)
-        level == .brightness ? sun(c, value) : VolumeFace.draw(c, value)
+        draw(c)
         return c.makeImage()
     }
 

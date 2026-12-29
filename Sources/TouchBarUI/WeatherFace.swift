@@ -22,6 +22,7 @@ enum WeatherFace {
     }
 
     static func colors(_ sky: Sky, day: Bool) -> [CGColor] {
+        guard !Theme.isPlain else { return PlainFaces.ground(sky, day: day) }
         func pair(_ a: (CGFloat, CGFloat, CGFloat), _ b: (CGFloat, CGFloat, CGFloat)) -> [CGColor] {
             [CGColor(srgbRed: a.0, green: a.1, blue: a.2, alpha: 1), CGColor(srgbRed: b.0, green: b.1, blue: b.2, alpha: 1)]
         }
@@ -59,6 +60,9 @@ enum WeatherFace {
         defer { c.restoreGState() }
         // Behind a cloud it looks out at the upper left.
         if hasCloud(sky) { c.translateBy(x: 12, y: 19); c.scaleBy(x: 0.68, y: 0.68) } else { c.translateBy(x: 17, y: 15) }
+        guard !Theme.isPlain else {
+            return day ? PlainFaces.sun(c, 1, color: PlainFaces.sunlight) : PlainFaces.moon(c)
+        }
         guard !day else { return LevelFace.sun(c, 0.85) }
         let r: CGFloat = 10
         let moon = CGMutablePath()
@@ -91,6 +95,7 @@ enum WeatherFace {
         c.setFillColor(CGColor(srgbRed: light, green: light + 0.02, blue: light + 0.04, alpha: 1))
         c.addPath(shape)
         c.fillPath(using: .winding)
+        guard !Theme.isPlain else { return }
         c.setFillColor(ink); c.setStrokeColor(ink); c.setLineWidth(1.2)
         for x in [14.2, 20.8] { c.fillEllipse(in: CGRect(x: x - 1.1, y: y + 5, width: 2.2, height: 2.2)) }
         c.move(to: CGPoint(x: 15.8, y: y + 3.6))
@@ -132,6 +137,7 @@ enum WeatherFace {
 
     /// A calendar sheet in the same style.
     static func calendar(_ c: CGContext) {
+        guard !Theme.isPlain else { return PlainFaces.calendar(c) }
         let sheet = CGRect(x: 7, y: 4, width: 20, height: 20)
         c.saveGState()
         c.addPath(CGPath(roundedRect: sheet, cornerWidth: 5, cornerHeight: 5, transform: nil))
