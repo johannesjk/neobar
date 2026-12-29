@@ -417,8 +417,8 @@ final class HomeBarView: NSView {
         // It grows into the space the others leave, and gives it back.
         if flows, !card.isHidden, laid.shown.contains(ObjectIdentifier(card)), place != laid.card {
             card.stretch(to: place, open: card.isOpen, animated: true)
-        } else {
-            card.frame = place
+        } else if card.frame != place {
+            card.stretch(to: place, open: card.isOpen, animated: false)
         }
         laid = Laid(size: bounds.size, isAway: isAway, card: place,
                     shown: Set([card, sessions, usage, now].filter { !$0.isHidden }.map(ObjectIdentifier.init)))

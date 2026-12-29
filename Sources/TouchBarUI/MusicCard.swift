@@ -66,7 +66,9 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     /// Of what is left beside the cover and the buttons.
     private var openWordsWidth: CGFloat { min(136, max(60, (bounds.width - 58 - 3 * Self.openButtonWidth) * 0.42).rounded()) }
     /// Beside an open slider there is no room for the bars.
-    private var barsAlpha: Float { isOpen || bounds.width < 200 ? 0 : 1 }
+    private var barsAlpha: Float { isOpen || isSmall ? 0 : 1 }
+    /// Beside a slider there is no room for the bars, unless the words are short and the card fits them.
+    private var isSmall: Bool { bounds.width < (Theme.isDots ? min(200, wish) : 200) }
     /// The line moves up into the open card, the light stays.
     private var footAlpha: Float { isOpen && Theme.isLine ? 0 : 1 }
     private static let barWidth: CGFloat = 3
@@ -463,16 +465,16 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         placeBars()
         guard mayMove, !isOpen else { return }
         let time = ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.8 : Self.danceTime
-        let steps = Int(time * 5)
+        let steps = Int(time * (Theme.isDots ? 10 : 5)), pace = Theme.isDots ? 0.5 : 1
         for (i, bar) in bars.enumerated() where !bar.isHidden {
             let film = CAKeyframeAnimation(keyPath: "bounds.size.height")
             film.values = (0...steps).map { step -> CGFloat in
                 let now = Double(step) * time / Double(steps)
-                let wave = 5 + CGFloat(abs(sin(Double(step) * 1.52 + Double(i) * 1.3) * cos(Double(step) * 0.56 + Double(i * i)))) * 17
+                let wave = 5 + CGFloat(abs(sin(Double(step) * pace * 1.52 + Double(i) * 1.3) * cos(Double(step) * pace * 0.56 + Double(i * i)))) * 17
                 let rise = Self.smooth((now - 0.07 * Double(i)) / 0.35), end = Self.smooth((time - now) / 0.8)
-                return start[i] + (Self.rest(i) + (wave - Self.rest(i)) * end - start[i]) * rise
+                return Self.whole(start[i] + (Self.rest(i) + (wave - Self.rest(i)) * end - start[i]) * rise)
             }
-            film.calculationMode = .cubic
+            film.calculationMode = Theme.isDots ? .discrete : .cubic
             film.duration = time
             // 20 pictures a second look just as lively at this size.
             film.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
@@ -487,15 +489,21 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         placeBars()
         guard mayMove, !isOpen else { return }
         for (i, bar) in bars.enumerated() where !bar.isHidden {
-            let sink = CABasicAnimation(keyPath: "bounds.size.height")
-            sink.fromValue = start[i]
-            sink.toValue = Self.dot
+            let sink = CAKeyframeAnimation(keyPath: "bounds.size.height")
+            sink.values = Theme.isDots ? (0...8).map { Self.whole(start[i] + (Self.dot - start[i]) * CGFloat($0) / 8) } : [start[i], Self.dot]
+            sink.calculationMode = Theme.isDots ? .discrete : .linear
             sink.duration = 0.42
             sink.timingFunction = CAMediaTimingFunction(controlPoints: 0.35, 0, 0.15, 1)
             sink.beginTime = bar.convertTime(CACurrentMediaTime(), from: nil) + 0.045 * Double(i)
             sink.fillMode = .backwards
             bar.add(sink, forKey: "bars")
         }
+    }
+
+    /// Lamps are on or off: a bar grows by one at each end, never by a half.
+    private static func whole(_ height: CGFloat) -> CGFloat {
+        guard Theme.isDots else { return height }
+        return min(CGFloat(Dots.rows), 1 + 2 * max(0, ((height / Dots.pitch - 1) / 2).rounded())) * Dots.pitch
     }
 
     private static func smooth(_ x: Double) -> CGFloat {
