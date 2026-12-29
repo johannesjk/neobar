@@ -141,6 +141,7 @@ final class SessionsBarView: NSView, Themed {
         let face = SessionChipFace()
         button.foot = face.foot
         face.frame = button.bounds
+        button.layer?.masksToBounds = !Theme.isLight
         face.autoresizingMask = [.width, .height]
         button.addSubview(face)
         let id = chip.id
@@ -262,13 +263,15 @@ final class SessionChipFace: NSView {
             edge.backgroundColor = color.cgColor
             edge.isHidden = !Theme.hasTiles
             // The line and the words say it.
-            mark.isHidden = Theme.isLine
+            mark.isHidden = Theme.hasFoot
         }
         project.textColor = Theme.hasTiles ? color : .white
         foot.color = Look.color(session.activity).withAlphaComponent([.thinking, .usingTool].contains(session.activity) ? 0.75 : 1).cgColor
+        foot.end = Look.next(Look.color(session.activity), by: -0.03).cgColor
         foot.arrange()
+        superview?.layer?.masksToBounds = !Theme.isLight
         let calls = session.activity == .waitingForUser || session.activity == .failed
-        title.textColor = Theme.hasTiles ? .white : calls ? Look.color(session.activity) : NSColor(white: 0.6, alpha: 1)
+        title.textColor = Theme.hasTiles ? .white : Theme.isLight ? NSColor(white: 0.82, alpha: 1) : calls ? Look.color(session.activity) : NSColor(white: 0.6, alpha: 1)
         let name = session.project.isEmpty ? "Claude" : session.project
         if project.stringValue != name { project.stringValue = name }
         let named = session.title.flatMap { $0.contains { !$0.isWhitespace } ? $0 : nil }
@@ -287,7 +290,7 @@ final class SessionChipFace: NSView {
             edge.frame = CGRect(x: 0, y: 0, width: 4, height: bounds.height)
             mark.frame = CGRect(x: 8, y: 0, width: 16, height: bounds.height)
         }
-        foot.place(bounds.insetBy(dx: 6, dy: 0))
+        foot.place(bounds.insetBy(dx: Theme.isLight ? 0 : 6, dy: 0))
         var x: CGFloat = 26
         if Theme.isDots {
             // Signs differ in width, the words follow them.
@@ -295,12 +298,12 @@ final class SessionChipFace: NSView {
             withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: wide, height: bounds.height) }
             x = wide + 10
         }
-        if Theme.isLine { x = 4 }
+        if Theme.hasFoot { x = Theme.isLight ? 8 : 4 }
         let width = max(0, bounds.width - x - 4)
         if title.stringValue.isEmpty {
             project.frame = NSRect(x: x, y: ((bounds.height - 15) / 2).rounded() + Look.raise, width: width, height: 17)
         } else {
-            project.frame = NSRect(x: x, y: 14, width: width, height: Theme.isLine ? 17 : 15)
+            project.frame = NSRect(x: x, y: 14, width: width, height: Theme.hasFoot ? 17 : 15)
             title.frame = NSRect(x: x, y: 1 + Look.raiseLower, width: width, height: 14)
         }
     }

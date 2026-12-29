@@ -65,7 +65,7 @@ final class LevelSlider: NSView, FingerFollower {
         face.contentsScale = 2
         number.contentsGravity = .left
         number.contentsScale = 2
-        [number, rail].forEach { scale.addSublayer($0) }
+        [rail, number].forEach { scale.addSublayer($0) }
         skin.addSublayer(keyRail)
         [track, cover, scale, skin, face].forEach { layer?.addSublayer($0) }
         setAccessibilityElement(true)
@@ -278,6 +278,7 @@ final class LevelSlider: NSView, FingerFollower {
                 layer.bounds = CGRect(origin: .zero, size: visible.size)
                 layer.position = CGPoint(x: visible.midX, y: visible.midY)
             }
+            pill.bounds.size.width += Self.reach
             pill.cornerRadius = Look.radius(folded == nil ? 15 : Self.keyRadius)
             skin.opacity = folded == nil ? 0 : 1
             if !Theme.hasTiles { placeScale() }
@@ -337,7 +338,7 @@ final class LevelSlider: NSView, FingerFollower {
         let friend: Motion.Pace = key == nil ? .spring(stiffness: 190, damping: 20) : .spring(stiffness: 135, damping: 16.5)
         for layer in [pill, skin] {
             Motion.glide(layer, "position.x", to: target.midX, edge)
-            Motion.glide(layer, "bounds.size.width", to: target.width, edge)
+            Motion.glide(layer, "bounds.size.width", to: target.width + (layer === pill ? Self.reach : 0), edge)
         }
         Motion.glide(pill, "cornerRadius", to: Look.radius(key == nil ? 15 : Self.keyRadius), .ease(0.25))
         if !Theme.hasTiles { Motion.glide(scale, "opacity", to: key == nil ? 1 : 0, .ease(key == nil ? 0.3 : 0.16), delay: key == nil ? 0.08 : 0) }
@@ -350,6 +351,9 @@ final class LevelSlider: NSView, FingerFollower {
         Motion.pulse(face, "transform.rotation.z", [0, lean, -lean * 0.3, 0], times: [0, 0.3, 0.72, 1], duration: 0.62)
         Motion.pulse(face, "transform.scale", [1, 1.12, 0.97, 1], times: [0, 0.32, 0.75, 1], duration: 0.62)
     }
+
+    /// The light of the key goes beyond it on both sides.
+    private static var reach: CGFloat { Theme.isLight ? 60 : 0 }
 
     private func hop() {
         guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }

@@ -64,7 +64,7 @@ extension UsageGauge {
         let size = form.textSize(noticed: true)
         c.saveGState()
         c.setAlpha(face.stale ? 0.5 : 1)
-        if !Theme.isLine || form == .small { mainBar(c, CGRect(x: 0, y: 0, width: size.width, height: form == .small ? 3.5 : 2.5), face.percent, color(face.level)) }
+        if !Theme.hasFoot || form == .small { mainBar(c, CGRect(x: 0, y: 0, width: size.width, height: form == .small ? 3.5 : 2.5), face.percent, color(face.level)) }
         c.restoreGState()
         guard form != .small else { return }   // initials are on the pot
 

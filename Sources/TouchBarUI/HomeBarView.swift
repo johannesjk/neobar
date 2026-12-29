@@ -906,6 +906,7 @@ final class HomeBarView: NSView {
     }
 
     private func dress() {
+        withoutAnimation { usage.layer?.masksToBounds = !Theme.isLight }
         brightness.colors = LevelSlider.keyColors(.brightness)
         volume.colors = LevelSlider.keyColors(.volume)
         camera.colors = CameraFace.colors

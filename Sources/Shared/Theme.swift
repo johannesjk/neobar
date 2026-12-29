@@ -6,6 +6,7 @@ public enum Theme: String, CaseIterable, Sendable {
     case plain     // white symbols on graphite, colour only where it says something
     case dots      // lamps on black, see `Dots`
     case line      // words on black, and one glowing line below that carries every value, see `Foot`
+    case light     // white on black, and coloured light that rises from the foot of the bar, see `Foot`
 
     /// Read while drawing, on the main thread. After a change the views have to be told, see `themeChanged`.
     nonisolated(unsafe) public static var current = Theme.playful
@@ -15,6 +16,9 @@ public enum Theme: String, CaseIterable, Sendable {
     public static var hasTiles: Bool { current == .playful || current == .plain }
     public static var isDots: Bool { current == .dots }
     public static var isLine: Bool { current == .line }
+    public static var isLight: Bool { current == .light }
+    /// Something at the foot of each element, with the rest a little higher.
+    public static var hasFoot: Bool { isLine || isLight }
 
     public var title: String {
         switch self {
@@ -22,6 +26,7 @@ public enum Theme: String, CaseIterable, Sendable {
         case .plain: "Schlicht"
         case .dots: "Punkte"
         case .line: "Linie"
+        case .light: "Licht"
         }
     }
 }

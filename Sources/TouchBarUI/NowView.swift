@@ -8,7 +8,7 @@ import Shared
 final class NowView: NSView, FingerFollower, Themed, Footed {
     /// The next hours in colours, an appointment or the battery.
     let foot: Foot? = Foot(.element)
-    static var wide: CGFloat { Theme.isDots ? 290 : Theme.isLine ? 266 : 246 }
+    static var wide: CGFloat { Theme.isDots ? 290 : Theme.hasFoot ? 266 : 246 }
     static let narrow: CGFloat = 94
 
     var onTouch: (() -> Void)?
@@ -145,6 +145,7 @@ final class NowView: NSView, FingerFollower, Themed, Footed {
         }
         showFoot(now)
         withoutAnimation {
+            layer?.masksToBounds = !Theme.isLight
             layer?.cornerRadius = Look.radius(10)
             ground.colors = Theme.hasTiles ? colors : PlainFaces.key
             lamps.contents = Theme.isDots ? Dots.image(Dots.digits(time.stringValue), color: PlainFaces.white) : nil
@@ -219,7 +220,7 @@ final class NowView: NSView, FingerFollower, Themed, Footed {
         super.layout()
         withoutAnimation {
             ground.frame = CGRect(x: 0, y: 0, width: max(Self.wide, bounds.width), height: bounds.height)
-            foot?.place(CGRect(x: 6, y: 0, width: max(0, bounds.width - 12), height: bounds.height))
+            foot?.place(bounds.insetBy(dx: Theme.isLight ? 0 : 6, dy: 0))
             let x: CGFloat = isNarrow ? 8 : Theme.isDots ? 88 : 80
             lamps.frame = CGRect(x: 0, y: 0, width: 80, height: bounds.height)
             lamps.isHidden = isNarrow
@@ -227,9 +228,9 @@ final class NowView: NSView, FingerFollower, Themed, Footed {
             pile.frame = icon.frame
         }
         time.isHidden = isNarrow || Theme.isDots
-        date.isHidden = time.isHidden || Theme.isLine
+        date.isHidden = time.isHidden || Theme.hasFoot
         more.isHidden = isNarrow
-        time.frame = Theme.isLine ? NSRect(x: 2, y: 3, width: 76, height: 28) : NSRect(x: 6, y: 10, width: 68, height: 21)
+        time.frame = Theme.hasFoot ? NSRect(x: 2, y: 3, width: 76, height: 28) : NSRect(x: 6, y: 10, width: 68, height: 21)
         date.frame = NSRect(x: 6, y: 0, width: 68, height: 14)
         let x: CGFloat = isNarrow ? 46 : Theme.isDots ? 129 : 119, width = max(0, bounds.width - x - 6)
         main.frame = NSRect(x: x, y: (isNarrow ? 7 : 13) + Look.raise, width: width, height: 17)
@@ -289,6 +290,7 @@ final class HoursView: NSView, Themed {
         for (i, hour) in hours.prefix(count).enumerated() {
             let place = NSRect(x: CGFloat(i) * cell + 1.5, y: 0, width: cell - 3, height: bounds.height)
             c.saveGState()
+            if Theme.isLight { Foot.glow(c, CGRect(x: place.minX - 8, y: 0, width: place.width + 16, height: 30), Look.color(hour.sky, day: hour.isDay).cgColor) }
             if Theme.isLine { Foot.stroke(c, CGRect(x: place.minX + 1, y: 0.5, width: place.width - 3, height: 2), Look.color(hour.sky, day: hour.isDay).cgColor) }
             NSBezierPath(roundedRect: place, xRadius: 8, yRadius: 8).addClip()
             NSGradient(colors: WeatherFace.colors(hour.sky, day: hour.isDay).compactMap(NSColor.init(cgColor:)))?.draw(in: place, angle: 0)

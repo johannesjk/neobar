@@ -18,7 +18,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
     var glides = false
     private var touchID: (any NSObjectProtocol)?
 
-    private let ground = CAGradientLayer()
+    private let ground = CAGradientLayer(), light = Foot(.element)
     private var icons: [CALayer] = [], names: [CATextLayer] = [], nameWidths: [CGFloat] = []
     private let hint = Label(13, .medium, NSColor(white: 1, alpha: 0.6))
 
@@ -32,6 +32,9 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
         ground.endPoint = CGPoint(x: 1, y: 0.5)
         ground.roundCorners(10)
         ground.opacity = 0
+        ground.addSublayer(light)
+        light.color = Look.rgb(0x4B9BFF).cgColor
+        light.end = Look.rgb(0x7A6BFF).cgColor
         layer?.addSublayer(ground)
         for mode in Self.modes {
             let icon = CALayer(), name = CATextLayer()
@@ -73,6 +76,10 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
             layer?.backgroundColor = Look.fill(.pill).cgColor
             ground.colors = BudFace.choice
             ground.mask = nil
+            layer?.masksToBounds = !Theme.isLight
+            light.arrange()
+            light.isHidden = !Theme.isLight
+            if Theme.isLight { ground.colors = nil }
             if Theme.isDots {
                 // A row of lamps under the chosen mode.
                 ground.colors = [CGColor.white, CGColor.white]
@@ -146,6 +153,11 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
             withoutAnimation { ground.position.y = rect.midY; ground.bounds.size.height = rect.height }
             // A ground that was not there does not run in from somewhere.
             if ground.opacity == 0 { withoutAnimation { ground.position.x = rect.midX; ground.bounds.size.width = rect.width } }
+            if Theme.isLight {
+                let more = ground.bounds.width - rect.width
+                light.place(CGRect(origin: .zero, size: rect.size))
+                if moves { light.come(by: more, pace) }
+            }
             set(ground, "position.x", rect.midX)
             set(ground, "bounds.size.width", rect.width)
         }
