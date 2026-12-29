@@ -7,9 +7,6 @@ extension NSColor {
     static let pillPressed = NSColor(white: 0.48, alpha: 1)
     static let stopFill = NSColor(srgbRed: 0.30, green: 0.07, blue: 0.07, alpha: 1)
     static let stopEdge = NSColor(srgbRed: 0.95, green: 0.33, blue: 0.30, alpha: 1)
-    /// Symbol tints, one per group of controls.
-    static let sunTint = NSColor(srgbRed: 1.00, green: 0.84, blue: 0.45, alpha: 1)
-    static let soundTint = NSColor(srgbRed: 0.56, green: 0.80, blue: 1.00, alpha: 1)
     static let musicTint = NSColor(srgbRed: 1.00, green: 0.64, blue: 0.74, alpha: 1)
     static let claudeWarm = NSColor(srgbRed: 0.83, green: 0.44, blue: 0.31, alpha: 1)
 }
@@ -320,6 +317,10 @@ final class StripView: NSView {
     let claude: TouchTile
     let music: TouchTile
     private let artwork = ArtworkView(cornerRadius: 7)
+    /// A finger drags sideways: in which half of the slot it landed, how far it is, and the phase.
+    var onDrag: ((_ leftHalf: Bool, _ distance: CGFloat, _ phase: NSGestureRecognizer.State) -> Void)?
+    private var dragStart: CGFloat = 0
+    private var dragLeft = false
 
     init() {
         claude = TouchTile(content: SparkleView(), label: "Claude")
@@ -328,6 +329,19 @@ final class StripView: NSView {
         music.isHidden = true
         addSubview(claude)
         addSubview(music)
+        // Tap and long press need a resting finger, so they do not get in the way.
+        let pan = NSPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
+        pan.allowedTouchTypes = .direct
+        addGestureRecognizer(pan)
+    }
+
+    @objc private func dragged(_ pan: NSPanGestureRecognizer) {
+        let x = pan.location(in: self).x
+        if pan.state == .began {
+            dragStart = x
+            dragLeft = x - pan.translation(in: self).x < bounds.midX
+        }
+        onDrag?(dragLeft, x - dragStart, pan.state)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

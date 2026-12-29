@@ -26,7 +26,7 @@ public enum TouchFeedback: Sendable {
     public static var isSupported: Bool { TBBridge.isSupported }
     public var isSupported: Bool { Self.isSupported }
 
-    enum Bar { case suggestions, layout, sessions, music, claude }
+    enum Bar { case level, suggestions, layout, sessions, music, claude }
 
     private static let trayID = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.claude")
     /// Must not equal trayID, see TBBridge.present.
@@ -53,6 +53,11 @@ public enum TouchFeedback: Sendable {
     private var iconBundleID: String?
     private var companion: NSView?
     private var displayAsleep = false
+    /// The large slider, opened by dragging on the figure. Closes shortly after the last touch.
+    private var levelOpen: SystemLevel?
+    private var levelEnd: Timer?
+    /// Points of finger travel for the whole range; the figure sits near the end of the bar.
+    private static let dragSpan: CGFloat = 220
 
     // What is on the bar. At most one of our bars at a time.
     private var trayItem: NSCustomTouchBarItem?
@@ -64,7 +69,8 @@ public enum TouchFeedback: Sendable {
     // Built when first needed, then reused.
     private var bars: [Bar: NSTouchBar] = [:]
     private var suggestionButtons: [PillButton] = []
-    private var brightnessGroup: ButtonGroup?
+    private var layoutSliders: [LevelSlider] = []
+    private var levelSlider: LevelSlider?
     private var transportGroup: ButtonGroup?
     private var musicView: MusicView?
     private var claudeView: ClaudeBarView?
@@ -81,6 +87,7 @@ public enum TouchFeedback: Sendable {
         view.claude.onLongPress = { [weak self] in self?.longPressed() }
         view.music.onTap = { [weak self] in self?.toggleMusic() }
         view.music.onLongPress = { [weak self] in self?.longPressed() }
+        view.onDrag = { [weak self] in self?.figureDragged(leftHalf: $0, distance: $1, phase: $2) }
         for tile in [view.claude, view.music] { tile.onTouch = { [weak self] in self?.onTouch?(.press) } }
         let item = NSCustomTouchBarItem(identifier: Self.trayID)
         item.view = view
@@ -127,6 +134,8 @@ public enum TouchFeedback: Sendable {
         layoutOpen = false
         musicOpen = false
         sessionsOpen = false
+        levelEnd?.invalidate()
+        levelOpen = nil
         slotKeeper?.stop()
         slotKeeper = nil
         stripWatcher?.stop()
@@ -138,7 +147,8 @@ public enum TouchFeedback: Sendable {
         strip = nil
         bars = [:]
         suggestionButtons = []
-        brightnessGroup = nil
+        layoutSliders = []
+        levelSlider = nil
         transportGroup = nil
         musicView = nil
         claudeView = nil
@@ -190,6 +200,42 @@ public enum TouchFeedback: Sendable {
     private func longPressed() {
         onTouch?(.longPress)
         layoutOpen ? hideLayout() : showLayout()
+    }
+
+    // MARK: Brightness and volume
+
+    /// Left half of the slot: brightness, right half: volume. The finger may leave the figure.
+    func figureDragged(leftHalf: Bool, distance: CGFloat, phase: NSGestureRecognizer.State) {
+        switch phase {
+        case .began:
+            let level: SystemLevel = leftHalf ? .brightness : .volume
+            guard level.value != nil else { return }
+            levelEnd?.invalidate()
+            levelOpen = level
+            refresh()
+            levelSlider?.begin()
+        case .changed:
+            if levelOpen != nil { levelSlider?.drag(distance, span: Self.dragSpan) }
+        case .ended:
+            closeLevel(after: 1)
+        default:
+            // If macOS takes the touch away, the slider stays long enough to be used directly.
+            closeLevel(after: 4)
+        }
+    }
+
+    private func closeLevel(after delay: TimeInterval) {
+        guard levelOpen != nil else { return }
+        levelEnd?.invalidate()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.levelOpen = nil
+                self?.refresh()
+            }
+        }
+        timer.tolerance = delay / 5
+        RunLoop.main.add(timer, forMode: .common)
+        levelEnd = timer
     }
 
     // MARK: Music
@@ -323,6 +369,7 @@ public enum TouchFeedback: Sendable {
     /// Suggestions first, then a bar the user opened, then the Claude bar, which opens by itself.
     /// nil: the front app has the space.
     var choice: Bar? {
+        if levelOpen != nil { return .level }
         if !words.isEmpty || hold != nil { return .suggestions }
         if layoutOpen { return .layout }
         if sessionsOpen, !chips.isEmpty { return .sessions }
@@ -336,6 +383,8 @@ public enum TouchFeedback: Sendable {
         let wanted = self.wanted
         let bar = wanted.map(bar(for:))
         switch wanted {
+        case .level:
+            if let levelOpen { levelSlider?.level = levelOpen }
         case .suggestions:
             for (i, button) in suggestionButtons.enumerated() {
                 button.setWord(i < words.count ? words[i] : nil)
@@ -343,7 +392,6 @@ public enum TouchFeedback: Sendable {
         case .layout:
             let canPost = SystemControls.canPostKeys
             // What cannot work yet is left out; the rest gets its room.
-            brightnessGroup?.isHidden = !canPost
             transportGroup?.isHidden = !canPost && track == nil
         case .music:
             if let track { musicView?.show(track) }
@@ -359,6 +407,7 @@ public enum TouchFeedback: Sendable {
         }
 
         if wanted != presented {
+            if wanted == .layout { layoutSliders.forEach { $0.refresh() } }
             if let presented, let old = bars[presented] { _ = TBBridge.dismiss(old) }
             presented = nil
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }
@@ -372,6 +421,7 @@ public enum TouchFeedback: Sendable {
         if let bar = bars[kind] { return bar }
         let content: NSView
         switch kind {
+        case .level: content = makeLevel()
         case .suggestions: content = makeSuggestions()
         case .layout: content = makeLayout()
         case .music: content = makeMusic()
@@ -390,6 +440,22 @@ public enum TouchFeedback: Sendable {
         bar.defaultItemIdentifiers = [id]
         bars[kind] = bar
         return bar
+    }
+
+    private func makeSlider(_ level: SystemLevel) -> LevelSlider {
+        let slider = LevelSlider(level)
+        slider.onTouch = { [weak self] in self?.onTouch?(.press) }
+        return slider
+    }
+
+    private func makeLevel() -> NSView {
+        let slider = makeSlider(.volume)
+        slider.onUse = { [weak self] down in
+            if down { self?.levelEnd?.invalidate() } else { self?.closeLevel(after: 1.5) }
+        }
+        fillWidth(slider)
+        levelSlider = slider
+        return slider
     }
 
     private func makeSuggestions() -> NSView {
@@ -442,12 +508,6 @@ public enum TouchFeedback: Sendable {
     }
 
     func makeLayout() -> NSStackView {
-        func key(_ symbol: String, _ label: String, _ key: SystemControls.MediaKey, _ tint: NSColor) -> PillButton {
-            let button = PillButton(color: .pill)
-            button.setSymbol(symbol, label: label, tint: tint)
-            button.onPress = { SystemControls.press(key) }
-            return button
-        }
         /// Talks to the known player if there is one, otherwise sends the media key.
         func player(_ symbol: String, _ label: String, _ key: SystemControls.MediaKey,
                        _ callback: @escaping (TouchBarPresenter) -> (() -> Void)?) -> PillButton {
@@ -465,25 +525,20 @@ public enum TouchFeedback: Sendable {
             self?.hideLayout()
             SystemControls.screenshot()
         }
-        let brightness = ButtonGroup([key("sun.min.fill", "Dunkler", .brightnessDown, .sunTint),
-                                      key("sun.max.fill", "Heller", .brightnessUp, .sunTint)])
         let transport = ButtonGroup([player("backward.fill", "Zurück", .previous) { $0.onPrevious },
                                      player("playpause.fill", "Wiedergabe/Pause", .playPause) { $0.onPlayPause },
                                      player("forward.fill", "Weiter", .next) { $0.onNext }])
-        let volume = ButtonGroup([key("speaker.slash.fill", "Ton aus", .mute, .soundTint),
-                                  key("speaker.wave.1.fill", "Leiser", .volumeDown, .soundTint),
-                                  key("speaker.wave.3.fill", "Lauter", .volumeUp, .soundTint)])
-        brightnessGroup = brightness
+        let sliders = [makeSlider(.brightness), makeSlider(.volume)]
+        layoutSliders = sliders
         transportGroup = transport
 
-        let row = NSStackView(views: [close, brightness, volume, transport, shot])
+        let row = NSStackView(views: [close] + sliders + [transport, shot])
         row.orientation = .horizontal
         row.distribution = .fill
         row.spacing = 8
         close.widthAnchor.constraint(equalToConstant: 40).isActive = true
-        for button in brightness.buttons + volume.buttons.dropFirst() + transport.buttons + [shot] {
-            button.widthAnchor.constraint(equalTo: volume.buttons[0].widthAnchor).isActive = true
-        }
+        for button in transport.buttons + [shot] { button.widthAnchor.constraint(equalToConstant: 48).isActive = true }
+        sliders[0].widthAnchor.constraint(equalTo: sliders[1].widthAnchor).isActive = true
         fillWidth(row)
         return row
     }

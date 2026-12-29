@@ -13,7 +13,8 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 | **Companion:** a little flower pot that shows whether Claude is thinking, working, done or waiting for you. Long press opens the controls | works |
 | **Project at a glance:** every project has its own colour. When something changes, the pot takes that colour and briefly shows the project name and the state. If Claude asks you something, it stays until you have answered | new, being tested |
 | **All chats:** a tap shows one button per Claude Code session running on this Mac, with project and chat title if there is one. Tapping it should open that chat. With nothing running, the tap opens the Claude app. Sessions in the cloud or on other machines do not appear | new, opening a chat is untested |
-| **Controls:** volume, media, brightness and screenshot in one bar | works; brightness needs Accessibility |
+| **Brightness and volume:** drag sideways on the companion. Starting on its left half sets the brightness, on its right half the volume. A colourful slider opens, with a face that plays along | new, gesture being tested |
+| **Controls:** both sliders, media buttons and screenshot in one bar. Tapping the volume slider mutes. Apple's own buttons can be hidden from the menu | new, being tested |
 | **Claude bar:** new chat, new Code session, stop, and one mark per running session while the Claude app is in front, with your limits beside them | works; stop is untested |
 | **Haptics:** the trackpad motor clicks when you tap the Touch Bar | works, can be switched off |
 | **Usage:** how much of your Claude limits is used | needs the optional module below |
@@ -40,7 +41,7 @@ NeoBar lives in the menu bar, where you find all settings.
 
 | Permission | Used for | Without it |
 |---|---|---|
-| Accessibility | word suggestions, brightness, stop | those three are off |
+| Accessibility | word suggestions, stop | those two are off |
 | Automation (Spotify, Music) | playback buttons, Apple Music artwork | title and artist still show |
 
 macOS ties permissions to the app's signature. After building a new version you have to grant them again.

@@ -9,7 +9,8 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 - **Männchen:** Ein kleiner Blumentopf zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet. Langes Drücken öffnet die Steuerung.
 - **Projekt auf einen Blick:** Jedes Projekt hat seine eigene Farbe. Ändert sich etwas, färbt sich der Topf und zeigt kurz den Projektnamen und den Stand. Fragt Claude dich etwas, bleibt das stehen, bis du geantwortet hast.
 - **Alle Chats:** Antippen zeigt eine Taste je laufender Claude-Code-Sitzung auf diesem Mac, mit Projekt und Chat-Titel, falls es einen gibt. Ein Tipp darauf soll den Chat öffnen, das ist noch ungetestet. Läuft nichts, öffnet das Männchen die Claude-App. Sitzungen in der Cloud oder auf anderen Rechnern erscheinen nicht.
-- **Steuerung:** Lautstärke, Medien, Helligkeit und Screenshot in einer Leiste, nach Gruppen gefärbt. Tasten ohne nötige Freigabe werden ausgeblendet.
+- **Helligkeit und Lautstärke:** Zieh seitlich über das Männchen. Links beginnen regelt die Helligkeit, rechts die Lautstärke. Es öffnet sich ein bunter Slider mit einem Gesicht, das mitmacht. Neu, die Geste wird noch getestet.
+- **Steuerung:** Beide Slider, Medientasten und Screenshot in einer Leiste. Ein Tipp auf den Lautstärke-Slider schaltet stumm. Apples eigene Tasten lassen sich im Menü ausblenden.
 - **Claude-Leiste:** Neuer Chat, neue Code-Sitzung, Stopp und ein Zeichen je laufender Sitzung, solange die Claude-App vorn ist. Daneben stehen deine Claude-Limits mit Prozent und Ende. Stopp ist noch ungetestet.
 - **Vibration:** Der Motor im Trackpad klickt beim Antippen. Im Menü abschaltbar.
 - **Nutzung:** Zeigt, wie viel deiner Claude-Limits verbraucht ist. Braucht das Zusatzmodul unten.
@@ -31,7 +32,7 @@ open build/NeoBar.app
 
 NeoBar sitzt oben in der Menüleiste, dort findest du alle Einstellungen.
 
-**Freigaben:** Wortvorschläge, Helligkeit und Stopp brauchen die Bedienungshilfen. Die Wiedergabetasten und das Cover aus Apple Music brauchen die Automation. Nach jedem Neubau musst du beides erneut erlauben.
+**Freigaben:** Wortvorschläge und Stopp brauchen die Bedienungshilfen. Die Wiedergabetasten und das Cover aus Apple Music brauchen die Automation. Nach jedem Neubau musst du beides erneut erlauben.
 
 **Nutzungszahlen (optional):** `Tools/claude-hooks/install.sh` legt ein Modul in `~/.claude/skills/touchbar-usage` an. Es läuft in jeder neuen Claude-Code-Sitzung mit und schreibt nur die gemeldete Auslastung in eine lokale Datei. Entfernen: `Tools/claude-hooks/uninstall.sh`.
 
