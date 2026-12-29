@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 
 /// A coloured slider whose knob is a little face: a sun that wakes up as the display gets brighter,
-/// a singer whose mouth opens with the volume. Moves only with the finger; at rest nothing runs.
+/// a speaker that sings, with more waves the louder it gets. Moves only with the finger; at rest nothing runs.
 final class LevelSlider: NSView {
     private static let knob: CGFloat = 30
     static let keyRadius: CGFloat = 10
@@ -251,7 +251,7 @@ enum LevelFace {
         c.scaleBy(x: 2, y: 2)
         c.translateBy(x: 15, y: 15)
         c.setLineCap(.round)
-        level == .brightness ? sun(c, value) : singer(c, value)
+        level == .brightness ? sun(c, value) : VolumeFace.draw(c, value)
         return c.makeImage()
     }
 
@@ -273,32 +273,6 @@ enum LevelFace {
         c.fillEllipse(in: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
         eyes(c, open: v > 0.12, wide: v > 0.9)
         smile(c, width: 2.2 + 1.6 * v, depth: 1 + 2 * v)
-    }
-
-    private static func singer(_ c: CGContext, _ v: Double) {
-        let radius: CGFloat = 10.5
-        c.setFillColor(CGColor(srgbRed: 0.94, green: 0.92, blue: 1, alpha: 1))
-        c.fillEllipse(in: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
-        // Headphones.
-        c.setStrokeColor(CGColor(srgbRed: 0.24, green: 0.18, blue: 0.48, alpha: 1))
-        c.setLineWidth(2)
-        c.addArc(center: .zero, radius: radius + 0.6, startAngle: 0.1, endAngle: .pi - 0.1, clockwise: false)
-        c.strokePath()
-        c.setFillColor(CGColor(srgbRed: 0.24, green: 0.18, blue: 0.48, alpha: 1))
-        for side in [-1.0, 1.0] {
-            c.addPath(CGPath(roundedRect: CGRect(x: side * radius - 2.3, y: -4, width: 4.6, height: 8),
-                             cornerWidth: 2.2, cornerHeight: 2.2, transform: nil))
-        }
-        c.fillPath()
-        eyes(c, open: v > 0.03, wide: false)
-        if v <= 0.03 {
-            c.setStrokeColor(ink); c.setLineWidth(1.5)
-            c.move(to: CGPoint(x: -2, y: -4)); c.addLine(to: CGPoint(x: 2, y: -4)); c.strokePath()
-        } else {
-            let w = 2.6 + 3.4 * v, h = 1.6 + 5.2 * v
-            c.setFillColor(ink)
-            c.fillEllipse(in: CGRect(x: -w / 2, y: -4 - h / 2, width: w, height: h))
-        }
     }
 
     private static func eyes(_ c: CGContext, open: Bool, wide: Bool) {
