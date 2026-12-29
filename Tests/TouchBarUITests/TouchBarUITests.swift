@@ -243,7 +243,7 @@ import Shared
         #expect(chosen.isEmpty)
         modes.letGo(choose: true)
         #expect(chosen == [.off] && modes.mode == .off)
-        // Refused: what NeoBuds said counts again.
+        // Refused: what Muschel said counts again.
         RunLoop.main.run(until: Date() + 3.2)
         #expect(modes.mode == .cancelling)
         // Nobody wears them.

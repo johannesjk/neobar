@@ -8,6 +8,10 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 
 ![Das Männchen in allen Stimmungen, mit Beispielzahlen](Design/claude-figur.png)
 
+Die fünf Designs mit je vier Zeilen: Verspielt, Schlicht, Punkte, Linie und Licht. Gezeichnet mit Beispielinhalten und einem neutralen Zeichen statt des Claude-Symbols.
+
+![Die fünf Designs mit Projekten, Slider, Wetter und der Ansicht für Pixel Buds](Design/designs.png)
+
 ## Was sie kann
 
 - **Männchen:** Ein kleiner Blumentopf ganz rechts zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet, und wie viel deiner Limits verbraucht ist. Antippen wechselt zwischen der NeoBar-Leiste und den Tasten der App davor, NeoBar merkt sich das je App. Die Leiste zieht sich dabei ins Männchen zurück und klappt wieder aus ihm heraus. Langes Drücken zeigt alle laufenden Chats.
@@ -19,6 +23,7 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 - **Uhrzeit und Wetter:** Ist die Claude-App nicht im Vordergrund, steht links statt der Projekte die Uhrzeit mit dem Wetter. Ein Tipp zeigt die nächsten Stunden. Projekte, die auf dich warten, bleiben daneben sichtbar. Bei niedrigem Akku steht dort die Restzeit. Den Ort legst du im Menü fest. Das Wetter kommt von [Open-Meteo.com](https://open-meteo.com), abgefragt höchstens alle 30 Minuten und nur solange es zu sehen ist. Übertragen werden der eingegebene Ortsname und auf etwa zehn Kilometer gerundete Koordinaten.
 - **Termine:** Ab 30 Minuten vor einem Termin steht dort ein Countdown statt des Wetters, bis fünf Minuten nach Beginn. Ein Tipp öffnet den Termin in Apples Kalender. Im Menü einschalten, macOS fragt dann nach dem Kalenderzugriff. Die Termine bleiben auf deinem Mac.
 - **Design:** Im Menü unter „Design“ wählst du zwischen „Verspielt“ mit den kleinen Figuren, „Schlicht“ mit weißen Symbolen auf Grau, „Punkte“, wo alles ohne Kacheln aus kleinen Leuchtpunkten auf Schwarz besteht, „Linie“ mit Schrift auf Schwarz und einer leuchtenden Linie darunter, die Zustand, Pegel und Fortschritt zeigt, und „Licht“, wo farbiges Licht vom unteren Rand der Leiste aufsteigt. Bei „Schlicht“, „Linie“ und „Licht“ steht statt des Blumentopfs das Claude-Symbol, gelesen aus der Claude-App auf deinem Mac. Ohne sie steht dort ein neutrales Zeichen.
+- **Pixel Buds:** Läuft auf demselben Mac die eigene Menüleisten-App Muschel und sind die Ohrhörer verbunden, zeigt eine Taste ihren Akku. Ein Tipp öffnet eine Ansicht mit beiden Ohrhörern, dem Case und den Geräuschmodi. NeoBar selbst spricht nie mit den Ohrhörern. Neu und noch im Test.
 - **Autostart:** „Beim Anmelden starten“ im Menü.
 - **Apples Tasten:** Helligkeit, Lautstärke und Screenshot von Apple lassen sich im Menü ausblenden. Beim Beenden holt NeoBar sie zurück.
 - **Vibration:** Der Motor im Trackpad klickt beim Antippen. Im Menü abschaltbar.
@@ -77,6 +82,7 @@ NeoBar ändert keine Systemdateien.
 - Was du tippst, wird nie gespeichert. Wortvorschläge sind ab Werk aus. Eingeschaltet liest NeoBar den Text direkt vor dem Cursor. Geschützte Passwortfelder und gängige Terminal-Apps lässt es aus. Ein Terminal in einem Editor wie VS Code oder ein Passwort, das eine Seite im Klartext anzeigt, erkennt es nicht. Im Menü lassen sich die Vorschläge für jede App ausschalten.
 - NeoBar öffnet die lokalen Sitzungsdateien und Verläufe von Claude Code. Daraus nutzt es den Status, Projekt- und Ordnernamen, Chat-Titel und die Kennungen zum Öffnen eines Chats. Fragen und Antworten werden weder behalten noch angezeigt. Die Namen von etwa 40 Projekten merkt es sich mit ihrer Farbe in den Einstellungen. Nichts davon verlässt deinen Mac.
 - NeoBar selbst geht nur für das Wetter ins Netz und nur, wenn du einen Ort eingetragen hast. Die Chrome-Erweiterung lädt bei Bedarf das Cover von der Adresse, die die Seite nennt, und bei Videos das Vorschaubild und die kleinen Bilder zum Ziehen von YouTubes Bildserver. Was du schaust, geht nur an NeoBar auf diesem Mac und wird nicht gespeichert.
+- NeoBar und Muschel verständigen sich über lokale Mitteilungen von macOS. Andere Apps auf deinem Mac können sie mitlesen und nachahmen. Darin stehen nur Akkustände, Geräuschmodus und ob ein Ohrhörer im Case liegt.
 - Im Leerlauf etwa 0,01 % CPU und 16 MB Speicher, gemessen über 30 Sekunden auf einem M2. Beim Tippen ist die fertige App noch nicht gemessen.
 - NeoBar nutzt inoffizielle Apple-Schnittstellen. Ein macOS-Update kann sie unbrauchbar machen. Auch Claudes Sitzungsdateien und die Links in die Claude-App sind nicht dokumentiert, ein Claude-Update kann die Projekttasten stören.
 
@@ -84,4 +90,4 @@ NeoBar ändert keine Systemdateien.
 
 [MIT](LICENSE). Sicherheitslücken bitte wie in [SECURITY.md](SECURITY.md) beschrieben melden.
 
-NeoBar ist ein unabhängiges Projekt und gehört nicht zu Apple, Anthropic, Google oder Spotify. Produktnamen gehören ihren Inhabern.
+NeoBar ist ein unabhängiges Projekt und gehört nicht zu Apple, Anthropic, Google oder Spotify. Claude und das Claude-Logo gehören Anthropic, das Logo ist nicht Teil dieses Repos. YouTube, YouTube Music und Pixel Buds sind Marken von Google. Alle anderen Produktnamen gehören ihren Inhabern.

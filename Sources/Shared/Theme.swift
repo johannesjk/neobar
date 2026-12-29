@@ -36,12 +36,16 @@ public enum Theme: String, CaseIterable, Sendable {
 @MainActor public enum ClaudeMark {
     public static let clay = CGColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1)
 
+    /// Pictures of NeoBar for others are drawn without Claude's logo.
+    public static var isNeutral = false
+
     /// Only the shape counts, it is coloured when drawn. Loaded once, when first needed.
-    private static let shape: (image: CGImage, box: CGRect)? = load()
+    private static let shape = load(fromApp: true)
+    private static let neutral = load(fromApp: false)
 
     /// Fills a square of `size` around the origin of `c`.
     public static func draw(_ c: CGContext, size: CGFloat, color: CGColor) {
-        guard let shape else { return }
+        guard let shape = isNeutral ? neutral : shape else { return }
         let scale = size / max(shape.box.width, shape.box.height)
         c.saveGState()
         c.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -56,9 +60,9 @@ public enum Theme: String, CaseIterable, Sendable {
         c.restoreGState()
     }
 
-    private static func load() -> (image: CGImage, box: CGRect)? {
+    private static func load(fromApp: Bool) -> (image: CGImage, box: CGRect)? {
         var found: [NSImage?] = []
-        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop"), let bundle = Bundle(url: app) {
+        if fromApp, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop"), let bundle = Bundle(url: app) {
             // The one for the menu bar has stronger rays, made for small sizes.
             found = [NSImage(contentsOf: app.appending(path: "Contents/Resources/TrayIconTemplate@3x.png")),
                      bundle.image(forResource: "ClaudeSpark")]

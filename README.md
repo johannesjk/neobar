@@ -8,6 +8,10 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 
 ![The companion in all its moods, with sample numbers](Design/claude-figur.png)
 
+The five looks, four rows each: playful, plain, dots, line and light. Drawn with sample content and a neutral sign in place of the Claude mark.
+
+![The five looks with projects, a slider, the weather and the view for Pixel Buds](Design/designs.png)
+
 ## What it does
 
 | Feature | State |
@@ -20,7 +24,8 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 | **Projects:** one key per Claude project with a Claude Code session on this Mac, working ones first, waiting ones larger. A tap shows its chats, or opens the only one. When nothing works, your limits stand there. Chats without a project carry their folder's name. Sessions in the cloud or on other machines do not appear | opening a chat is untested |
 | **Time and weather:** while the Claude app is not in front, the time and the weather take the place of the projects; a tap shows the next hours. Projects waiting for you stay visible, and a low battery shows its remaining time instead. The place is set in the menu. Data by [Open-Meteo.com](https://open-meteo.com), requested at most every 30 minutes and only while visible; it receives the place name you enter and coordinates rounded to about ten kilometres | new, being tested |
 | **Appointments:** from 30 minutes before an appointment until five minutes after its start, a countdown takes the weather's place; a tap opens it in Apple's calendar. Needs calendar access, off by default. Appointments stay on your Mac | new, being tested |
-| **Five looks:** under "Design" in the menu, choose "Verspielt" (playful, with the little characters), "Schlicht" (plain, white symbols on grey), "Punkte" (dots: everything is made of small lamps on black, without tiles), "Linie" (line: words on black, and one glowing line below that shows states, levels and progress) or "Licht" (light: white on black, with coloured light rising from the foot of the bar). The plain one shows the Claude mark instead of the flower pot, read from the Claude app on your Mac; without it a neutral symbol stands there | new, being tested |
+| **Five looks:** under "Design" in the menu, choose "Verspielt" (playful, with the little characters), "Schlicht" (plain, white symbols on grey), "Punkte" (dots: everything is made of small lamps on black, without tiles), "Linie" (line: words on black, and one glowing line below that shows states, levels and progress) or "Licht" (light: white on black, with coloured light rising from the foot of the bar). Plain, line and light show the Claude mark instead of the flower pot, read from the Claude app on your Mac; without it a neutral symbol stands there | new, being tested |
+| **Pixel Buds:** if the separate menu bar app Muschel runs on the same Mac and the buds are connected, a key shows their battery. A tap opens a view with both buds, the case and the noise modes. NeoBar itself never talks to the buds | new, being tested |
 | **Start at login:** switch in the menu | new, being tested |
 | **Apple's keys:** brightness, volume and screenshot can be hidden from the menu. Quitting NeoBar brings them back | works |
 | **Haptics:** the trackpad motor clicks when you tap the Touch Bar | works, can be switched off |
@@ -100,6 +105,7 @@ NeoBar changes no system files.
 - Suggestions are off by default. When on, NeoBar reads the text just before the cursor. It skips protected password fields and common terminal apps. It cannot recognise a terminal inside an editor such as VS Code, or a password that a page shows in plain text. You can switch suggestions off for any app.
 - NeoBar opens Claude Code's local session files and transcripts. From them it uses the status, the names of projects and folders, chat titles and the ids needed to open a chat. Prompts and answers are not kept or shown. The names of about 40 projects are saved with their colours in NeoBar's settings. None of this leaves your Mac.
 - NeoBar itself goes online only for the weather, and only if you have entered a place. The Chrome extension may load the cover image from the address the page supplies, and for videos the thumbnail and the small preview pictures from YouTube's own image server. What you watch goes only to NeoBar on this Mac and is not stored.
+- NeoBar and Muschel talk through local notifications of macOS. Other apps on your Mac can read these and imitate them. They hold only the battery levels, the noise mode and whether a bud is in its case.
 
 ## Battery
 
@@ -135,4 +141,4 @@ Tools/measure/measure -b idle -d 60 NeoBar
 
 [MIT](LICENSE). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-NeoBar is an independent project. It is not affiliated with or endorsed by Apple, Anthropic, Google or Spotify. Product names belong to their owners.
+NeoBar is an independent project. It is not affiliated with or endorsed by Apple, Anthropic, Google or Spotify. Claude and the Claude logo belong to Anthropic; the logo is not part of this repository. YouTube, YouTube Music and Pixel Buds are trademarks of Google. All other product names belong to their owners.

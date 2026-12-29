@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 import Shared
 
-/// The buds in full: the character, the batteries, the noise modes and the way to NeoBuds' own window.
+/// The buds in full: the character, the batteries, the noise modes and the way to Muschel's own window.
 /// It unfolds out of its key and goes back into it. At rest nothing moves.
 final class BudsBarView: NSView, Themed {
     var onTouch: (() -> Void)?
@@ -20,10 +20,10 @@ final class BudsBarView: NSView, Themed {
     private let left = BudMeter(name: "L", label: "Linker Bud"), right = BudMeter(name: "R", label: "Rechter Bud")
     private let box = BudMeter(name: nil, label: "Case")
     private let modes = ModeSwitch()
-    private let panel = PillButton(symbol: "slider.vertical.3", label: "NeoBuds-Fenster")
+    private let panel = PillButton(symbol: "slider.vertical.3", label: "Muschel-Fenster")
 
     private var state: BudsState?
-    /// What NeoBuds said last. It counts again if a choice is not taken over.
+    /// What Muschel said last. It counts again if a choice is not taken over.
     private var reported: BudsState?
     private var guess: Timer?
     /// The parts keep their open places while the view folds over them.
@@ -80,7 +80,7 @@ final class BudsBarView: NSView, Themed {
         apply(new)
     }
 
-    /// Shows the choice at once. NeoBuds confirms or refuses it.
+    /// Shows the choice at once. Muschel confirms or refuses it.
     private func choose(_ mode: BudsState.Mode) {
         guard var next = state else { return }
         next.mode = mode

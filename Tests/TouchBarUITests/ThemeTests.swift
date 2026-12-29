@@ -91,6 +91,9 @@ import Shared
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["NEOBAR_PICTURES"] != nil)) func pictures() async throws {
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NEOBAR_PICTURES"]!)
+        ClaudeMark.isNeutral = true
+        defer { ClaudeMark.isNeutral = false }
+        var overview: [CGImage] = []
         defer { Theme.current = .playful }
         for theme in Theme.allCases {
             Theme.current = theme
@@ -140,7 +143,12 @@ import Shared
                 return Self.shot(row.stage)
             }
             try Self.save(rows, to: folder.appending(path: "leiste-\(theme.rawValue).png"))
+            #expect(rows.count == states.count)
+            // Projects and music, a slider, the weather and the buds.
+            overview += [0, 1, 3, 10].map { rows[$0] }
         }
+        // Design/designs.png in the READMEs.
+        try Self.save(overview, to: folder.appending(path: "designs.png"))
     }
 
     private static let buds = BudsState(mode: .cancelling, left: .init(level: 82), right: .init(level: 76), box: .init(level: 55))

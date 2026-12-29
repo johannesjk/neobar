@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the menu bar app NeoBuds tells about a pair of Pixel Buds. NeoBar never talks to the buds itself.
+/// What the menu bar app Muschel tells about a pair of Pixel Buds. NeoBar never talks to the buds itself.
 public struct BudsState: Equatable, Sendable {
     public enum Mode: String, CaseIterable, Sendable { case off, transparency, adaptive, cancelling }
     public struct Battery: Equatable, Sendable {

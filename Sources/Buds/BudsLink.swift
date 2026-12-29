@@ -1,16 +1,16 @@
 import AppKit
 import Shared
 
-/// Hears from NeoBuds through local notifications and passes taps on to it. Nothing is polled;
-/// without NeoBuds nobody answers and nothing is shown.
+/// Hears from Muschel through local notifications and passes taps on to it. Nothing is polled;
+/// without Muschel nobody answers and nothing is shown.
 @MainActor public final class BudsLink: NSObject {
-    /// nil while the buds are away or NeoBuds is not running.
+    /// nil while the buds are away or Muschel is not running.
     public var onState: ((BudsState?) -> Void)?
 
     private static let stateName = Notification.Name("local.neobuds.state")
     private static let commandName = Notification.Name("local.neobuds.command")
     private static let bundleID = "local.neobuds"
-    /// Tells when NeoBuds quits, which it cannot do itself.
+    /// Tells when Muschel quits, which it cannot do itself.
     private var exit: DispatchSourceProcess?
     private var last: BudsState?
 
@@ -30,7 +30,7 @@ import Shared
     public func set(_ mode: BudsState.Mode) { send(#"{"mode":"\#(mode.rawValue)"}"#) }
     /// Reads the buds once. Only after a tap: it uses their radio.
     public func refresh() { send(#"{"refresh":true}"#) }
-    /// Opens or closes the window of NeoBuds.
+    /// Opens or closes the window of Muschel.
     public func togglePanel() { send(#"{"panel":true}"#) }
 
     private func send(_ text: String) {
