@@ -767,15 +767,15 @@ final class HomeBarView: NSView {
         needsLayout = true
         layoutSubtreeIfNeeded()
         // Folded it looks like its key, so the two swap unnoticed.
-        if moves, !open || Motion.isReduced { Motion.fade(budsView, to: open ? 1 : 0, 0.1, delay: Motion.isReduced ? 0 : 0.46) }
+        if moves, !open || Motion.isReduced { Motion.fade(budsView, to: open ? 1 : 0, Motion.isReduced ? 0.1 : 0.04, delay: Motion.isReduced ? 0 : BudsBarView.restTime + 0.03) }
         else { withoutAnimation { budsView.alphaValue = open ? 1 : 0 } }
         if moves, !Motion.isReduced {
-            for (key, frame) in zip(keys, old) where key.frame != frame { key.slide(from: frame, VideoBarView.pace(opens: open)) }
+            for (key, frame) in zip(keys, old) where key.frame != frame { key.slide(from: frame, BudsBarView.pace(opens: open)) }
         }
         for view in under {
             guard moves, !view.isHidden else { withoutAnimation { view.alphaValue = opacity(view) }; continue }
             if view === budsKey, !Motion.isReduced {
-                if open { withoutAnimation { view.alphaValue = 0 } } else { Motion.fade(view, to: opacity(view), 0.01, delay: 0.42) }
+                if open { withoutAnimation { view.alphaValue = 0 } } else { Motion.fade(view, to: opacity(view), 0.01, delay: BudsBarView.restTime) }
                 continue
             }
             Motion.fade(view, to: opacity(view), open ? 0.14 : 0.25, delay: open ? 0 : 0.14)

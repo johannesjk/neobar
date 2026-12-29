@@ -15,8 +15,8 @@ final class BudsBarView: NSView {
     /// The key's colours, seen while folded.
     private let skin = CAGradientLayer()
     private let face = CALayer()
-    /// The face as the key shows it, small and with its ring.
-    private let keyFace = CALayer()
+    /// Around the face as long as the view looks like its key.
+    private let ring = CALayer()
     private let left = BudMeter(name: "L", label: "Linker Bud"), right = BudMeter(name: "R", label: "Rechter Bud")
     private let box = BudMeter(name: nil, label: "Case")
     private let modes = ModeSwitch()
@@ -30,6 +30,15 @@ final class BudsBarView: NSView {
     private var openWidth: CGFloat = 656
 
     private static let gap: CGFloat = 8
+    private static let small = CATransform3DMakeScale(BudFace.scaleInRing, BudFace.scaleInRing, 1)
+    private var keyScale: CATransform3D { state?.least == nil ? CATransform3DIdentity : Self.small }
+
+    /// Going back it must not swing past its small key: the face would leave its place and jump back.
+    static func pace(opens: Bool) -> Motion.Pace {
+        opens ? VideoBarView.pace(opens: true) : .spring(stiffness: 230, damping: 30.4)
+    }
+    /// When the way back has come to rest and the key takes over.
+    static let restTime: TimeInterval = 0.58
     private static let faceWidth: CGFloat = 38
 
     init() {
@@ -44,13 +53,13 @@ final class BudsBarView: NSView {
         layer?.addSublayer(skin)
         parts.forEach { addSubview($0); $0.alphaValue = 0 }
         // Over everything, it travels between the key and its place.
-        for picture in [face, keyFace] {
+        for picture in [ring, face] {
             picture.bounds = CGRect(x: 0, y: 0, width: 30, height: 30)
             picture.contentsScale = 2
             picture.zPosition = 1
             layer?.addSublayer(picture)
         }
-        face.opacity = 0
+        face.transform = Self.small
         modes.onTouch = { [weak self] in self?.onTouch?() }
         modes.onTick = { [weak self] in self?.onTick?() }
         modes.onChoose = { [weak self] in self?.choose($0) }
@@ -100,7 +109,8 @@ final class BudsBarView: NSView {
         modes.show(new.mode, animated: animated)
         withoutAnimation {
             face.contents = BudFace.draw(new.mode, level: nil)
-            keyFace.contents = BudFace.draw(new.mode, level: new.least?.level)
+            ring.contents = new.least.flatMap { BudFace.draw(new.mode, level: $0.level, onlyRing: true) }
+            if !isOpen { face.transform = keyScale }
         }
         if animated, new.mode != old?.mode, !Motion.isReduced { Motion.squeeze(face, to: 0.78) }
         if (new.box == nil) != (old?.box == nil) {
@@ -130,7 +140,7 @@ final class BudsBarView: NSView {
 
     /// Takes the new frame as one piece. Open already, it only makes room.
     func fold(open: Bool, to new: NSRect, animated: Bool, pace: Motion.Pace? = nil) {
-        let stays = open && isOpen, old = frame, oldFace = face.position.x
+        let stays = open && isOpen, old = frame, oldFace = face.position.x, oldSkin = skin.bounds.width
         let alphas = parts.map(\.alphaValue), frames = parts.map(\.frame)
         if !open { dropTouches() }
         isOpen = open
@@ -144,15 +154,16 @@ final class BudsBarView: NSView {
         guard animated, window != nil else {
             withoutAnimation {
                 skin.opacity = open ? 0 : 1
-                keyFace.opacity = open ? 0 : 1
-                face.opacity = open ? 1 : 0
+                ring.opacity = open ? 0 : 1
+                face.transform = open ? CATransform3DIdentity : keyScale
             }
             return
         }
         if !stays {
             Motion.glide(skin, "opacity", to: open ? 0 : 1, .ease(open ? 0.28 : 0.24), delay: open ? 0.04 : 0.06)
-            Motion.glide(keyFace, "opacity", to: open ? 0 : 1, .ease(0.16), delay: open ? 0 : 0.22)
-            Motion.glide(face, "opacity", to: open ? 1 : 0, .ease(0.16), delay: open ? 0 : 0.26)
+            Motion.glide(ring, "opacity", to: open ? 0 : 1, .ease(open ? 0.12 : 0.2), delay: open ? 0 : 0.16)
+            // One and the same face all the way, it only changes its size.
+            Motion.glide(face, "transform.scale", to: open ? 1 : keyScale.m11, .ease(0.26), delay: open ? 0 : 0.1)
         }
         for (i, (view, alpha)) in zip(parts, alphas).enumerated() where view.alphaValue != alpha {
             let to = view.alphaValue
@@ -160,9 +171,10 @@ final class BudsBarView: NSView {
             Motion.fade(view, to: to, to > alpha ? 0.2 : 0.09, delay: to > alpha ? 0.05 + 0.035 * Double(i) : 0)
         }
         guard !Motion.isReduced else { return }
-        let pace = pace ?? VideoBarView.pace(opens: open)
+        let pace = pace ?? Self.pace(opens: open)
         Motion.slide(self, from: old, pace)
-        for picture in [face, keyFace] { Motion.follow(picture, "position.x", by: oldFace - face.position.x, pace) }
+        Motion.follow(skin, "bounds.size.width", by: oldSkin - skin.bounds.width, pace)
+        for picture in [face, ring] { Motion.follow(picture, "position.x", by: oldFace - face.position.x, pace) }
         if stays {
             for (view, frame) in zip(parts, frames) where view.frame != frame { Motion.slide(view, from: frame, pace) }
         } else if open {
@@ -177,10 +189,10 @@ final class BudsBarView: NSView {
         if isOpen { openWidth = bounds.width }
         let height = bounds.height
         withoutAnimation {
-            skin.frame = CGRect(x: 0, y: 0, width: max(bounds.width, openWidth), height: height)
+            skin.frame = bounds
             // On the key it sits in the middle.
             face.position = CGPoint(x: isOpen ? 17 : bounds.midX, y: height / 2)
-            keyFace.position = face.position
+            ring.position = face.position
         }
         var x = Self.faceWidth
         for meter in [left, right, box] {

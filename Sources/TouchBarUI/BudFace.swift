@@ -10,11 +10,14 @@ import Shared
     private static let tip = rgb(0.45, 0.13, 0.30), low = rgb(1, 0.86, 0.25)
     private static var drawn: [String: CGImage] = [:]
 
+    /// How much the face shrinks to leave room for the ring.
+    static let scaleInRing: CGFloat = 0.82
+
     /// With a `level` a ring around it shows the battery.
-    static func draw(_ mode: BudsState.Mode?, level: Int?) -> CGImage? {
+    static func draw(_ mode: BudsState.Mode?, level: Int?, onlyRing: Bool = false) -> CGImage? {
         // The ring needs no finer steps than its pixels.
         let step = level.map { ($0 + 2) / 4 }
-        let key = "\(mode?.rawValue ?? "-") \(step ?? -1) \(level.map { $0 <= 20 } ?? false)"
+        let key = "\(mode?.rawValue ?? "-") \(step ?? -1) \(level.map { $0 <= 20 } ?? false) \(onlyRing)"
         if let known = drawn[key] { return known }
         guard let c = CGContext(data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -28,10 +31,12 @@ import Shared
             c.setStrokeColor(level <= 20 ? low : cream)
             c.addArc(center: .zero, radius: 13.4, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi * max(0.02, min(1, CGFloat(step) / 25)), clockwise: true)
             c.strokePath()
-            c.scaleBy(x: 0.82, y: 0.82)
+            c.scaleBy(x: scaleInRing, y: scaleInRing)
         }
-        bud(c)
-        face(c, mode)
+        if !onlyRing {
+            bud(c)
+            face(c, mode)
+        }
         let image = c.makeImage()
         if drawn.count > 60 { drawn = [:] }
         drawn[key] = image
