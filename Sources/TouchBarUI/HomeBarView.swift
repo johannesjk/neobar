@@ -68,6 +68,10 @@ final class HomeBarView: NSView {
     private var closing: Timer?
     /// Levels a finger is moving right now; their slider stays open.
     private var held: Set<SystemLevel> = []
+    /// Until then a report about a level may still be the echo of the finger.
+    private var echoes: [SystemLevel: TimeInterval] = [:]
+    private var listening: Timer?
+    private var shownSteps: [SystemLevel: Int] = [:]
     private var chips: [ClaudeSessionChip] = []
     private var chipIDs: Set<String> = []
     private var waitingIDs: Set<String> = []
@@ -795,10 +799,35 @@ final class HomeBarView: NSView {
         refreshLevels()
     }
 
+    /// The level moved, perhaps by headphones or Apple's keys. A finger on the bar comes first.
+    func levelMoved(_ level: SystemLevel) {
+        guard window != nil else { return }
+        let wait = held.contains(level) ? 0.35 : (echoes[level] ?? 0) - ProcessInfo.processInfo.systemUptime
+        guard wait <= 0 else {
+            guard listening == nil else { return }
+            let timer = Timer(timeInterval: max(0.05, wait), repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.listening = nil
+                    // Still held: letting go looks again.
+                    for level in SystemLevel.allCases where !self.held.contains(level) { self.levelMoved(level) }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            listening = timer
+            return
+        }
+        if let slider = sliders[level], !slider.isHidden { slider.follow() }
+        drawLevels()
+    }
+
     private func drawLevels() {
         for (key, level) in [(brightness, SystemLevel.brightness), (volume, .volume)] {
             let value = level == .volume && SystemLevel.isMuted ? 0 : level.value ?? 0
-            key.show(LevelFace.draw(level, step: LevelFace.step(value)))
+            let step = LevelFace.step(value)
+            guard shownSteps[level] != step else { continue }
+            shownSteps[level] = step
+            key.show(LevelFace.draw(level, step: step))
         }
     }
 
@@ -922,7 +951,12 @@ final class HomeBarView: NSView {
         if down {
             held.insert(level)
             closing?.invalidate()
-        } else { held.remove(level) }
+        } else {
+            held.remove(level)
+            // Headphones may take a moment to confirm.
+            echoes[level] = ProcessInfo.processInfo.systemUptime + 0.35
+            levelMoved(level)
+        }
     }
 
     private func closeSlider(after delay: TimeInterval) {

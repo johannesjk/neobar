@@ -121,7 +121,8 @@ public enum TouchFeedback: Sendable {
         }
         watcher.start()
         stripWatcher = watcher
-        let levels = LevelWatcher { [weak self] in self?.homeView?.levelsChanged() }
+        let levels = LevelWatcher(changed: { [weak self] in self?.homeView?.levelsChanged() },
+                                  moved: { [weak self] in self?.homeView?.levelMoved($0) })
         levels.start()
         levelWatcher = levels
         let center = NSWorkspace.shared.notificationCenter

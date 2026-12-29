@@ -205,6 +205,43 @@ import Shared
         #expect(SystemLevel.volume.value == 0)
     }
 
+    // MARK: Levels moved by others
+
+    /// Headphones or Apple's keys change a level while the slider is open.
+    @Test func sliderFollowsOthersButNotAgainstTheFinger() {
+        let bar = HomeBarView()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 30), styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = bar
+        resize(bar, 900)
+        let sliders = bar.subviews.compactMap { $0 as? LevelSlider }
+        let keys = bar.subviews.compactMap { $0 as? FaceKey }
+        for (i, level) in [SystemLevel.brightness, .volume].enumerated() {
+            level.set(0.4)
+            keys[i].onTap?()
+            let slider = sliders.first { $0.level == level }!
+            level.set(0.7)
+            bar.levelMoved(level)
+            #expect(abs(slider.value - 0.7) < 0.001)
+            slider.onUse?(true)
+            slider.begin()
+            level.set(0.2)
+            bar.levelMoved(level)
+            #expect(abs(slider.value - 0.7) < 0.001)
+            slider.drag(26, span: 260)
+            #expect(abs((level.value ?? 0) - 0.8) < 0.001)
+            slider.onUse?(false)
+            // What came right after the finger counts a moment later.
+            level.set(0.5)
+            bar.levelMoved(level)
+            RunLoop.main.run(until: Date() + 0.8)
+            #expect(abs(slider.value - 0.5) < 0.001)
+            bar.closeSlider(animated: false)
+        }
+        SystemLevel.pretend?.isMuted = true
+        bar.levelMoved(.volume)
+        SystemLevel.pretend?.isMuted = false
+    }
+
     // MARK: Odd values
 
     @Test(arguments: [Double.infinity, .nan, 0, -5, 1e12]) func endlessSongsHaveNoLength(_ length: Double) {

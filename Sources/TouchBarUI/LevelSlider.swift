@@ -82,6 +82,23 @@ final class LevelSlider: NSView, FingerFollower {
         return true
     }
 
+    /// Somebody else moved the level: the knob runs after it. Several moves in a row become one.
+    func follow() {
+        guard touchID == nil, let now = level.value else { return }
+        let nowMuted = level == .volume && SystemLevel.isMuted
+        guard abs(now - value) > 0.0005 || nowMuted != muted || alphaValue < 1 else { return }
+        let oldFace = face.position.x, oldCover = cover.frame.width, oldTrack = track.opacity
+        refresh()
+        guard window != nil, !Motion.isReduced else { return }
+        let pace = Motion.Pace.spring(stiffness: 320, damping: 34)
+        Motion.follow(face, "position.x", by: oldFace - face.position.x, pace)
+        // Its right edge stays.
+        let more = oldCover - cover.frame.width
+        Motion.follow(cover, "bounds.size.width", by: more, pace)
+        Motion.follow(cover, "position.x", by: -more / 2, pace)
+        Motion.follow(track, "opacity", by: CGFloat(oldTrack - track.opacity), .ease(0.2))
+    }
+
     // MARK: Moving, also called for a drag that began on the figure
 
     func begin() {

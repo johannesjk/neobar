@@ -61,10 +61,24 @@ import Foundation
 
     private static func symbol(_ name: String) -> UnsafeMutableRawPointer? { library.flatMap { dlsym($0, name) } }
 
-    private static var display: CGDirectDisplayID? {
+    static var display: CGDirectDisplayID? {
         var ids = [CGDirectDisplayID](repeating: 0, count: 8), count: UInt32 = 0
         guard CGGetOnlineDisplayList(8, &ids, &count) == .success else { return nil }
         return ids.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 }
+    }
+
+    private typealias Listen = @convention(c) (CGDirectDisplayID, UnsafeRawPointer?, CFNotificationCallback) -> Int32
+    private typealias Unlisten = @convention(c) (CGDirectDisplayID, UnsafeRawPointer?) -> Int32
+
+    /// `report` comes on any thread whenever the brightness changes, whoever changes it.
+    static func listen(to display: CGDirectDisplayID, observer: UnsafeRawPointer, report: CFNotificationCallback) {
+        guard let start = symbol("DisplayServicesRegisterForBrightnessChangeNotifications") else { return }
+        _ = unsafeBitCast(start, to: Listen.self)(display, observer, report)
+    }
+
+    static func unlisten(to display: CGDirectDisplayID, observer: UnsafeRawPointer) {
+        guard let stop = symbol("DisplayServicesUnregisterForBrightnessChangeNotifications") else { return }
+        _ = unsafeBitCast(stop, to: Unlisten.self)(display, observer)
     }
 
     private static var brightnessValue: Double? {
@@ -80,7 +94,7 @@ import Foundation
         return read(Float32(0), kAudioHardwareServiceDeviceProperty_VirtualMainVolume, device).map(Double.init)
     }
 
-    private static var device: AudioObjectID? {
+    static var device: AudioObjectID? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -90,7 +104,7 @@ import Foundation
         return status == noErr && device != kAudioObjectUnknown ? device : nil
     }
 
-    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+    static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput,
                                    mElement: kAudioObjectPropertyElementMain)
     }
