@@ -120,6 +120,22 @@ final class SongLine: NSView, Themed {
         relief.add(travel, forKey: "travel")
     }
 
+    /// The relief travels for a moment and stays where it arrives. Only in the dots theme.
+    func run(for time: TimeInterval) {
+        guard Theme.isDots, !isMoving else { return }
+        let way = CGFloat(Self.period) * Dots.pitch, start = ((relief.presentation() ?? relief).position.x / Dots.pitch).rounded() * Dots.pitch
+        let places = (0...max(1, Int(time * 5))).map { step -> CGFloat in
+            let x = (start + CGFloat(step) * Dots.pitch).truncatingRemainder(dividingBy: way)
+            return x > 0 ? x - way : x
+        }
+        withoutAnimation { relief.position.x = places.last! }
+        let travel = CAKeyframeAnimation(keyPath: "position.x")
+        travel.values = places
+        travel.calculationMode = .discrete
+        travel.duration = Double(places.count) * 0.2
+        relief.add(travel, forKey: "travel")
+    }
+
     func setWave(wavy: Bool, moving: Bool) {
         if wavy != isWavy {
             isWavy = wavy

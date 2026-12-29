@@ -110,6 +110,9 @@ import Shared
                 (.thinking, { $0.show(Self.buds); $0.showBuds(true, animated: false) }),
                 (.thinking, { Self.play($0, cinema: false) }),
                 (.sleeping, { Self.play($0, cinema: true) }),
+                (.usingTool, { $0.show(track: nil, artwork: nil) }),
+                (.usingTool, { $0.show(track: nil, artwork: nil); $0.setClaudeInFront(false) }),
+                (.sleeping, { $0.show(track: nil, artwork: nil); $0.show(chips: []) }),
             ]
             for (activity, change) in states {
                 let bar = HomeBarView(), companion = ClaudeCompanion(), stage = NSView(frame: NSRect(x: 0, y: 0, width: 1004, height: 30))

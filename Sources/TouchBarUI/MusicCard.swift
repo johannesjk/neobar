@@ -30,8 +30,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     private let title = Label(13, .semibold, open: 14.5)
     private let artist = Label(11, .regular, NSColor(white: 0.78, alpha: 1), open: 10.5)
     private let words = NSView()
-    /// The dots theme uses all of them, the others the first five.
-    private let bars = (0..<13).map { _ in CALayer() }
+    private let bars = (0..<5).map { _ in CALayer() }
     /// Holds the bars.
     private let stage = CALayer()
     private var style: ArtworkStyle?
@@ -51,9 +50,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     private var extras: [PillButton] { [previous, next] }
     private var buttons: [PillButton] { extras + [playPause] }
 
-    private static var buttonWidth: CGFloat { Theme.isDots ? 36 : 46 }
-    /// What a folded card needs for all it has to say.
-    var wish: CGFloat { Self.wordsX + max(title.intrinsicContentSize.width, artist.intrinsicContentSize.width).rounded(.up) + 8 + Self.barsRoom + Self.buttonWidth }
+    private static var buttonWidth: CGFloat { Theme.isDots ? 40 : 46 }
     static var wordsX: CGFloat { Theme.isDots ? 36 : Theme.isLight ? 34 : Theme.isLine ? 31 : 38 }
     /// The cover on a folded card.
     static var coverPlace: CGRect { Theme.isDots ? CGRect(x: 0, y: Dots.foot, width: Dots.height, height: Dots.height) : Theme.hasFoot ? Theme.isLight ? CGRect(x: 4, y: 4.5, width: 22, height: 22) : CGRect(x: 0, y: 6, width: 23, height: 23) : CGRect(x: 0, y: 0, width: 30, height: 30) }
@@ -61,21 +58,24 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     static func wordsWidth(_ width: CGFloat) -> CGFloat {
         max(0, width - buttonWidth - (width < 200 ? 2 : barsRoom) - wordsX)
     }
-    private static var barsRoom: CGFloat { Theme.isDots ? 50 : 30 }
+    private static var barsRoom: CGFloat { Theme.isDots ? leastLine + 20 : 30 }
     private static let openButtonWidth: CGFloat = 50
     /// Of what is left beside the cover and the buttons.
     private var openWordsWidth: CGFloat { min(136, max(60, (bounds.width - 58 - 3 * Self.openButtonWidth) * 0.42).rounded()) }
     /// Beside an open slider there is no room for the bars.
-    private var barsAlpha: Float { isOpen || isSmall ? 0 : 1 }
-    /// Beside a slider there is no room for the bars, unless the words are short and the card fits them.
-    private var isSmall: Bool { bounds.width < (Theme.isDots ? min(200, wish) : 200) }
+    private var barsAlpha: Float { isOpen || isSmall || Theme.isDots ? 0 : 1 }
+    private var isSmall: Bool { bounds.width < 200 }
+    /// The folded card of the dots theme shows the song itself: its line takes all the room between the words and the button.
+    private var hasFoldedLine: Bool { Theme.isDots && !isOpen && !isSmall }
+    private var lineAlpha: CGFloat { isOpen || hasFoldedLine ? 1 : 0 }
+    private static let leastLine: CGFloat = 45
     /// The line moves up into the open card, the light stays.
     private var footAlpha: Float { isOpen && Theme.isLine ? 0 : 1 }
     private static let barWidth: CGFloat = 3
     private static let danceTime: TimeInterval = 5
     private static let dot: CGFloat = 3
     private static func rest(_ i: Int) -> CGFloat {
-        Theme.isDots ? [1, 3, 5, 3, 1, 3, 7, 3, 1, 3, 5, 3, 1][i % 13] * Dots.pitch : [8, 14, 10, 16, 7][i % 5]
+        [8, 14, 10, 16, 7][i % 5]
     }
 
     init() {
@@ -284,7 +284,6 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     }
 
     func themeChanged() {
-        let isDots = Theme.isDots
         withoutAnimation {
             layer?.cornerRadius = Look.radius(10)
             layer?.backgroundColor = Theme.hasTiles ? style?.color.cgColor : nil
@@ -296,11 +295,11 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
             layer?.masksToBounds = !Theme.isLight
             foot?.arrange()
             line.tint = glow
-            stage.mask = isDots ? Dots.mask() : nil
+            line.alphaValue = lineAlpha
+            stage.opacity = barsAlpha
             for (i, bar) in bars.enumerated() {
-                bar.isHidden = i > 4 && !isDots
                 bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-                bar.cornerRadius = isDots ? 0 : Self.barWidth / 2
+                bar.cornerRadius = Self.barWidth / 2
                 bar.removeAnimation(forKey: "bars")
             }
         }
@@ -331,15 +330,15 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         next.frame = slot(1)
         mark.setFrameOrigin(NSPoint(x: ((button - mark.frame.width) / 2).rounded(), y: (30 - mark.frame.height) / 2 - Look.raise))
         let splits = isOpen && hasLine
-        words.frame = NSRect(x: Self.wordsX, y: 0, width: splits ? openWordsWidth : isOpen ? max(0, barsX - 6 - Self.wordsX) : Self.wordsWidth(bounds.width), height: 30)
-        let lineX = 38 + openWordsWidth + 12
+        words.frame = NSRect(x: Self.wordsX, y: 0, width: splits ? openWordsWidth : isOpen ? max(0, barsX - 6 - Self.wordsX) : foldedWords, height: 30)
+        let lineX = hasFoldedLine ? words.frame.maxX + 5 : 38 + openWordsWidth + 12
         // Folding, it fades out as it is.
-        if isOpen || line.frame.width == 0 {
-            let width = max(60, bounds.width - 3 * Self.openButtonWidth - 8 - lineX)
+        if isOpen || hasFoldedLine || line.frame.width == 0 {
+            let width = hasFoldedLine ? max(0, playPause.frame.minX - 8 - lineX) : max(60, bounds.width - 3 * Self.openButtonWidth - 8 - lineX)
             // No half lamp at its end.
             line.frame = NSRect(x: lineX, y: 0, width: Theme.isDots ? (width / Dots.pitch).rounded(.down) * Dots.pitch : width, height: 30)
         }
-        line.isHidden = !hasLine
+        line.isHidden = !hasLine && !hasFoldedLine
         let single = artist.stringValue.isEmpty
         title.frame = NSRect(x: 0, y: (single ? 7 : 13 + Look.spread) + Look.raise, width: words.bounds.width, height: 17)
         artist.frame = NSRect(x: 0, y: 1 - Look.spread + Look.raiseLower, width: words.bounds.width, height: 14)
@@ -347,15 +346,20 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         updateProgress()
     }
 
+    /// In the dots theme no wider than what they say, so that the line begins right behind them.
+    private var foldedWords: CGFloat {
+        let most = Self.wordsWidth(bounds.width)
+        return Theme.isDots ? min(most, max(title.intrinsicContentSize.width, artist.intrinsicContentSize.width).rounded(.up) + 8) : most
+    }
+
     private var barsX: CGFloat { (isOpen ? previous : playPause).frame.minX + 6 - Self.barsRoom }
 
     private func placeBars() {
-        let isDots = Theme.isDots
         withoutAnimation {
             stage.position = CGPoint(x: barsX, y: 0)
             for (i, bar) in bars.enumerated() {
                 bar.bounds = CGRect(x: 0, y: 0, width: Self.barWidth, height: info?.isPlaying == true ? Self.rest(i) : Self.dot)
-                bar.position = isDots ? CGPoint(x: (CGFloat(i) + 0.5) * Self.barWidth, y: 15) : CGPoint(x: CGFloat(i) * 5, y: 15 + Look.raise)
+                bar.position = CGPoint(x: CGFloat(i) * 5, y: 15 + Look.raise)
             }
         }
     }
@@ -366,7 +370,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     /// buttons unfold from play and pause.
     func stretch(to new: NSRect, open: Bool, animated: Bool) {
         let views: [NSView] = [words, line] + buttons
-        let opens = open && !isOpen, wasOpen = isOpen, marks = line.marks
+        let opens = open && !isOpen, wasOpen = isOpen, hadLine = lineAlpha == 1, marks = line.marks
         let old = frame, oldFrames = views.map(\.frame), oldBars = stage.position.x
         isOpen = open
         // The line under the finger is about to go.
@@ -380,7 +384,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         guard animated, window != nil else {
             withoutAnimation {
                 extras.forEach { $0.alphaValue = open ? 1 : 0 }
-                line.alphaValue = open ? 1 : 0
+                line.alphaValue = lineAlpha
                 stage.opacity = barsAlpha
                 foot?.opacity = footAlpha
             }
@@ -391,16 +395,17 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
             Motion.fade(view, to: open ? 1 : 0, open ? 0.2 : 0.12, delay: open ? 0.1 + 0.05 * Double(i) : 0)
         }
         updateWave()
-        Motion.fade(line, to: open ? 1 : 0, open ? 0.3 : 0.1, delay: open ? 0.12 : 0)
+        Motion.fade(line, to: lineAlpha, lineAlpha == 1 ? 0.3 : 0.1, delay: open ? 0.12 : 0)
         Motion.glide(stage, "opacity", to: CGFloat(barsAlpha), .ease(open ? 0.1 : 0.2), delay: open ? 0 : 0.12)
         foot.map { Motion.glide($0, "opacity", to: CGFloat(footAlpha), .ease(open ? 0.12 : 0.25), delay: open ? 0 : 0.1) }
         guard !Motion.isReduced else { return }
         let edge: Motion.Pace = open == wasOpen ? LevelSlider.pace(opens: new.width < old.width)
             : open ? .spring(stiffness: 210, damping: 25) : .spring(stiffness: 150, damping: 20.5)
         Motion.slide(self, from: old, edge)
-        // Only an open card's line has a place to come from.
-        for (view, frame) in zip(views, oldFrames) where view !== line || (open && wasOpen) { Motion.slide(view, from: frame, edge) }
-        if open, wasOpen { line.follow(marks, edge) }
+        // Only a line that could be seen has a place to come from.
+        let moves = open && wasOpen || Theme.isDots && hadLine && lineAlpha == 1
+        for (view, frame) in zip(views, oldFrames) where view !== line || moves { Motion.slide(view, from: frame, edge) }
+        if moves { line.follow(marks, edge) }
         Motion.follow(stage, "position.x", by: oldBars - stage.position.x, edge)
         guard opens else { return }
         // Inertia, only where there is room behind them.
@@ -418,11 +423,11 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     // MARK: Progress
 
     /// Wakes up only while a song runs: at most once per second while the card is open, and every ten seconds
-    /// at most for the line at the foot of a folded one.
+    /// at most for the line of a folded one.
     private func scheduleTimer() {
         timer?.invalidate()
         timer = nil
-        guard isLive, isOpen || Theme.isLine, let info, info.isPlaying, let duration = info.duration, duration > 0,
+        guard isLive, isOpen || Theme.isLine || hasFoldedLine, let info, info.isPlaying, let duration = info.duration, duration > 0,
               info.elapsed != nil, elapsed(of: info) < duration else { return }
         let interval = max(isOpen ? 1 : 10, duration / Double(max(line.bounds.width, 100)) / SongLine.fineness)
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
@@ -445,9 +450,9 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     }
 
     private func updateProgress() {
-        guard hasLine, let info, let duration = info.duration else { foot?.show(1); return }
+        guard hasLine, let info, let duration = info.duration else { foot?.show(1); line.show(1); return }
         if Theme.isLine { foot?.show(elapsed(of: info) / duration) }
-        guard isOpen, held == nil else { return }
+        guard isOpen || hasFoldedLine, held == nil else { return }
         line.show(elapsed(of: info) / duration)
     }
 
@@ -465,16 +470,18 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         placeBars()
         guard mayMove, !isOpen else { return }
         let time = ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.8 : Self.danceTime
-        let steps = Int(time * (Theme.isDots ? 10 : 5)), pace = Theme.isDots ? 0.5 : 1
-        for (i, bar) in bars.enumerated() where !bar.isHidden {
+        // There the song itself runs for a while.
+        guard !Theme.isDots else { return hasFoldedLine ? line.run(for: time) : () }
+        let steps = Int(time * 5)
+        for (i, bar) in bars.enumerated() {
             let film = CAKeyframeAnimation(keyPath: "bounds.size.height")
             film.values = (0...steps).map { step -> CGFloat in
                 let now = Double(step) * time / Double(steps)
-                let wave = 5 + CGFloat(abs(sin(Double(step) * pace * 1.52 + Double(i) * 1.3) * cos(Double(step) * pace * 0.56 + Double(i * i)))) * 17
+                let wave = 5 + CGFloat(abs(sin(Double(step) * 1.52 + Double(i) * 1.3) * cos(Double(step) * 0.56 + Double(i * i)))) * 17
                 let rise = Self.smooth((now - 0.07 * Double(i)) / 0.35), end = Self.smooth((time - now) / 0.8)
-                return Self.whole(start[i] + (Self.rest(i) + (wave - Self.rest(i)) * end - start[i]) * rise)
+                return start[i] + (Self.rest(i) + (wave - Self.rest(i)) * end - start[i]) * rise
             }
-            film.calculationMode = Theme.isDots ? .discrete : .cubic
+            film.calculationMode = .cubic
             film.duration = time
             // 20 pictures a second look just as lively at this size.
             film.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
@@ -487,23 +494,17 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         let start = heights()
         bars.forEach { $0.removeAnimation(forKey: "bars") }
         placeBars()
-        guard mayMove, !isOpen else { return }
-        for (i, bar) in bars.enumerated() where !bar.isHidden {
-            let sink = CAKeyframeAnimation(keyPath: "bounds.size.height")
-            sink.values = Theme.isDots ? (0...8).map { Self.whole(start[i] + (Self.dot - start[i]) * CGFloat($0) / 8) } : [start[i], Self.dot]
-            sink.calculationMode = Theme.isDots ? .discrete : .linear
+        guard mayMove, !isOpen, !Theme.isDots else { return }
+        for (i, bar) in bars.enumerated() {
+            let sink = CABasicAnimation(keyPath: "bounds.size.height")
+            sink.fromValue = start[i]
+            sink.toValue = Self.dot
             sink.duration = 0.42
             sink.timingFunction = CAMediaTimingFunction(controlPoints: 0.35, 0, 0.15, 1)
             sink.beginTime = bar.convertTime(CACurrentMediaTime(), from: nil) + 0.045 * Double(i)
             sink.fillMode = .backwards
             bar.add(sink, forKey: "bars")
         }
-    }
-
-    /// Lamps are on or off: a bar grows by one at each end, never by a half.
-    private static func whole(_ height: CGFloat) -> CGFloat {
-        guard Theme.isDots else { return height }
-        return min(CGFloat(Dots.rows), 1 + 2 * max(0, ((height / Dots.pitch - 1) / 2).rounded())) * Dots.pitch
     }
 
     private static func smooth(_ x: Double) -> CGFloat {

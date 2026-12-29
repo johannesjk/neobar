@@ -12,11 +12,12 @@ final class HomeBarView: NSView {
     /// Below this nothing fits; macOS has then taken the space away.
     static let leastWidth: CGFloat = 500
     private static let gap: CGFloat = 8
-    private static var keyWidth: CGFloat { Theme.isDots ? 66 : 74 }
+    private static let keyWidth: CGFloat = 74
     private static let cardWidth: CGFloat = 264
     /// Beside an open slider.
     /// Its sign is narrower than one with a level beside it; so the gaps between them are alike.
-    private static var cameraWidth: CGFloat { Theme.isDots ? 40 : keyWidth }
+    private static var cameraWidth: CGFloat { Theme.isDots ? 54 : keyWidth }
+    private static var budsWidth: CGFloat { Theme.isDots ? smallKeyWidth : keyWidth }
     private static let smallKeyWidth: CGFloat = 48
     private static let smallCardWidth: CGFloat = 172
     private static let sliderWidth: CGFloat = 280
@@ -283,8 +284,6 @@ final class HomeBarView: NSView {
     func show(track: NowPlayingInfo?, artwork: ArtworkStyle?) {
         if let artwork { card.show(artwork) }
         if let track { card.show(track) }
-        // The card is as wide as its words.
-        if Theme.isDots { needsLayout = true }
         if hasMusic != (track != nil) {
             hasMusic = track != nil
             if !hasMusic { showMusic(false, animated: false) }
@@ -329,7 +328,7 @@ final class HomeBarView: NSView {
 
     private func placeContent() {
         let fits = contentWidth >= Self.leastContent
-        usage.isHidden = !isClaudeInFront || !showsUsage || !fits
+        usage.isHidden = !fits || !(isClaudeInFront && showsUsage || addsUsage)
         sessions.isHidden = isClaudeInFront && showsUsage || chipIDs.isEmpty || !fits
         now.isHidden = isClaudeInFront || contentWidth < NowView.narrow
     }
@@ -355,15 +354,15 @@ final class HomeBarView: NSView {
     private var keysX: CGFloat { hasBudsKey ? budsPlace.minX : keyFrames(open: openLevel, beside: false)[0].minX }
     private var hasBudsKey: Bool { buds != nil && bounds.width >= 700 }
     private var budsPlace: NSRect {
-        let width = openLevel == nil ? Self.keyWidth : Self.smallKeyWidth
+        let width = openLevel == nil ? Self.budsWidth : Self.smallKeyWidth
         return NSRect(x: keyFrames(open: openLevel, beside: false)[0].minX - Self.gap - width, y: 0, width: width, height: bounds.height)
     }
-    private var foldedCardWidth: CGFloat { openLevel != nil ? Self.smallCardWidth : Theme.isDots ? min(Self.cardWidth, max(150, card.wish)) : Self.cardWidth }
+    private var foldedCardWidth: CGFloat { openLevel != nil ? Self.smallCardWidth : Theme.isDots ? 216 : Self.cardWidth }
     private var cardX: CGFloat { keysX - Self.gap - foldedCardWidth }
     /// Open it reaches over the chats; the keys stay within reach.
     private func cardFrame(open: Bool) -> NSRect {
         let content = open ? Self.backWidth : contentEnd()
-        let left = open ? content + Self.gap : Theme.isDots ? cardX : min(cardX, content == 0 ? 0 : content + Self.gap)
+        let left = open ? content + Self.gap : min(cardX, content == 0 ? 0 : content + Self.gap)
         return NSRect(x: left, y: 0, width: keysX - Self.gap - left, height: bounds.height)
     }
     /// What there is at most beside the keys and the smallest card.
@@ -381,9 +380,9 @@ final class HomeBarView: NSView {
         return showsUsage ? usageWidth(room) : chipIDs.isEmpty ? 0 : sessions.fit(room, fills: fills)
     }
 
-    /// In the dots theme everything keeps together beside the figure and leaves the room at the left.
-    private var contentX: CGFloat { Theme.isDots ? max(0, contentWidth - contentEnd()).rounded() : 0 }
-    private var fills: Bool { !hasMusic && !Theme.isDots }
+    /// Without music the others share the room. In the dots theme they keep their widths and the limits fill the rest.
+    private var fills: Bool { !hasMusic && !addsUsage }
+    private var addsUsage: Bool { Theme.isDots && !hasMusic && meters.count > 0 && !(isClaudeInFront && showsUsage) && contentWidth >= NowView.wide + Self.leastContent }
 
     private func nowWidth(_ room: CGFloat) -> CGFloat {
         if chipIDs.isEmpty, fills { return room }
@@ -441,16 +440,16 @@ final class HomeBarView: NSView {
     private func layOutContent(moves: Bool) {
         let room = max(0, contentWidth), height = bounds.height
         let views = [sessions, usage, now], old = views.map(\.frame), oldChips = sessions.places
-        let start = contentX
-        var x = start
+        var x: CGFloat = 0
         if !isClaudeInFront {
             now.frame = NSRect(x: x, y: 0, width: nowWidth(room), height: height)
             x = now.frame.maxX + Self.gap
         }
-        sessions.frame = NSRect(x: x, y: 0, width: max(0, room - (x - start)), height: height)
+        sessions.frame = NSRect(x: x, y: 0, width: max(0, room - x), height: height)
         _ = sessions.fit(sessions.frame.width, fills: fills)
-        meters.visible = fittingMeters(room)
-        usage.frame = NSRect(x: start, y: 0, width: usageWidth(room), height: height)
+        let end = addsUsage ? contentEnd() : 0, left = end > 0 ? end + Self.gap : 0
+        meters.visible = fittingMeters(room - left)
+        usage.frame = NSRect(x: left, y: 0, width: addsUsage ? max(0, room - left) : usageWidth(room), height: height)
         meters.frame = NSRect(x: Self.padding, y: 0, width: max(0, usage.frame.width - 2 * Self.padding), height: height)
         guard moves else { return }
         for (view, frame) in zip(views, old) where !view.isHidden && laid.shown.contains(ObjectIdentifier(view)) && view.frame != frame {
