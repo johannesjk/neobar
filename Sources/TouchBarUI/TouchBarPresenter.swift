@@ -362,7 +362,7 @@ public enum TouchFeedback: Sendable {
         view.onTouch = { [weak self] in self?.onTouch?(.press) }
         view.onTick = { [weak self] in self?.onTouch?(.tick) }
         view.onScreenshot = { SystemControls.screenshot() }
-        view.card.playPause.onPress = { [weak self] in self?.onPlayPause?() }
+        view.card.onPlayPause = { [weak self] in self?.onPlayPause?() }
         view.card.previous.onPress = { [weak self] in self?.onPrevious?() }
         view.card.onSeek = { [weak self] in self?.onSeek?($0) }
         view.card.next.onPress = { [weak self] in self?.onNext?() }

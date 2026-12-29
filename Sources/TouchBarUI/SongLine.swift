@@ -68,7 +68,7 @@ final class SongLine: NSView {
             if window != nil, !Motion.isReduced, let old {
                 let bend = CABasicAnimation(keyPath: "path")
                 bend.fromValue = old
-                bend.duration = 0.45
+                bend.duration = 0.55
                 bend.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 wave.add(bend, forKey: "bend")
             }
@@ -76,17 +76,30 @@ final class SongLine: NSView {
         guard moving != isMoving else { return }
         isMoving = moving
         if moving {
+            // Tapped again while it runs out: on from there.
+            let from = ((wave.presentation()?.position.x ?? wave.position.x) - wave.position.x)
+            wave.removeAnimation(forKey: "out")
             let travel = CABasicAnimation(keyPath: "position.x")
-            travel.byValue = Self.wavelength
+            travel.fromValue = from
+            travel.toValue = from + Self.wavelength
+            travel.isAdditive = true
             travel.duration = Self.pace
             travel.repeatCount = .infinity
             travel.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
             wave.add(travel, forKey: "travel")
         } else {
-            // Stops where it is; the flattening hides that it stands still.
-            let x = wave.presentation()?.position.x ?? wave.position.x
+            // It runs out in its own direction, up to the next place where the drawing looks as at rest.
+            let ahead = ((wave.presentation()?.position.x ?? wave.position.x) - wave.position.x)
+                .truncatingRemainder(dividingBy: Self.wavelength)
             wave.removeAnimation(forKey: "travel")
-            Motion.follow(wave, "position.x", by: x - wave.position.x, .ease(0.6))
+            let way = ahead > 0 ? Self.wavelength - ahead : -ahead
+            let out = CABasicAnimation(keyPath: "position.x")
+            out.fromValue = -way
+            out.toValue = 0
+            out.isAdditive = true
+            out.duration = max(0.6, Double(way / Self.wavelength) * Self.pace * 1.4)
+            out.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            wave.add(out, forKey: "out")
         }
     }
 

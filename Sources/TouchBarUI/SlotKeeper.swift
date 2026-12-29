@@ -16,7 +16,8 @@ import notify
         "com.apple.MediaRemote.nowPlayingApplicationIsPlayingDidChange",
     ]
     /// Seconds after an event. Apple's item appears with a varying delay.
-    private static let delays = [0.03, 0.15, 0.5, 1.5]
+    /// Until the next claim the figure is gone, so they follow each other closely.
+    private static let delays = [0.03, 0.15, 0.3, 0.5, 0.75, 1, 1.3, 1.7, 2.5]
 
     init(claim: @escaping () -> Void) { self.claim = claim }
 

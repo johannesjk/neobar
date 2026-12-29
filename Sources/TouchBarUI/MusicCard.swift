@@ -4,7 +4,8 @@ import Shared
 
 /// Music in the home bar: cover, song and artist, bars that dance, play and pause. Tapped, the same card
 /// stretches over the chats and shows the rest: back, next and a line for any place in the song.
-/// The bars dance for a few seconds when a song starts and then rest, so music costs nothing by itself.
+/// The bars dance for a few seconds when music starts and then rest, so music costs nothing by itself.
+/// Paused they are five dots. Play and pause answer the finger at once, before the player does.
 /// The line's wave travels only while the card is open.
 final class MusicCard: NSView {
     var onOpen: (() -> Void)?
@@ -13,6 +14,7 @@ final class MusicCard: NSView {
     var onTouch: (() -> Void)?
     /// A new place in the song, in seconds.
     var onSeek: ((Double) -> Void)?
+    var onPlayPause: (() -> Void)?
     /// The finger passed a step on the line.
     var onTick: (() -> Void)?
     let playPause = PillButton(color: .clear)
@@ -33,7 +35,12 @@ final class MusicCard: NSView {
     /// Where the finger holds the song, 0...1.
     private var held: Double?
     var isHeld: Bool { held != nil }
+    /// What the card shows.
     private var info: NowPlayingInfo?
+    /// What the player said last. It counts again once a tap has had time to arrive.
+    private var reported: NowPlayingInfo?
+    private var guess: Timer?
+    private let mark = PlayPauseMark()
     private var timer: Timer?
     private var extras: [PillButton] { [previous, next] }
     private var buttons: [PillButton] { extras + [playPause] }
@@ -46,6 +53,7 @@ final class MusicCard: NSView {
     private var barsAlpha: Float { isOpen || bounds.width < 200 ? 0 : 1 }
     private static let barWidth: CGFloat = 3
     private static let danceTime: TimeInterval = 5
+    private static let dot: CGFloat = 3
     private static let rest: [CGFloat] = [8, 14, 10, 16, 7]
 
     init() {
@@ -66,6 +74,9 @@ final class MusicCard: NSView {
         extras.forEach { $0.alphaValue = 0 }
         ([artwork, words, line] + buttons).forEach(addSubview)
         artwork.wantsLayer = true
+        playPause.addSubview(mark)
+        playPause.onPress = { [weak self] in self?.toggle() }
+        playPause.setAccessibilityLabel("Wiedergabe")
         for bar in bars {
             bar.backgroundColor = NSColor(white: 1, alpha: 0.92).cgColor
             bar.cornerRadius = Self.barWidth / 2
@@ -196,7 +207,36 @@ final class MusicCard: NSView {
             && !ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
+    /// Shows the other state at once and asks the player for it.
+    func toggle() {
+        guard var next = info else { return }
+        if next.elapsed != nil { next.elapsed = elapsed(of: next) }
+        next.timestamp = Date()
+        next.isPlaying.toggle()
+        guess?.invalidate()
+        let timer = Timer(timeInterval: 1.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.guess = nil
+                if let said = self.reported { self.apply(said) }
+            }
+        }
+        timer.tolerance = 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        guess = timer
+        apply(next)
+        onPlayPause?()
+    }
+
     func show(_ new: NowPlayingInfo) {
+        guard new != reported else { return }
+        reported = new
+        // Old news from before the tap.
+        if guess != nil, new.isPlaying != info?.isPlaying, new.title == info?.title { return }
+        apply(new)
+    }
+
+    private func apply(_ new: NowPlayingInfo) {
         let old = info
         info = new
         defer { updateProgress(); updateWave(); scheduleTimer() }
@@ -212,11 +252,10 @@ final class MusicCard: NSView {
             if old != nil { turnPage() }
         }
         if new.isPlaying != old?.isPlaying {
-            playPause.setSymbol(new.isPlaying ? "pause.fill" : "play.fill", label: new.isPlaying ? "Pause" : "Wiedergabe")
-            placeBars()
+            playPause.setAccessibilityLabel(new.isPlaying ? "Pause" : "Wiedergabe")
+            mark.show(pause: new.isPlaying, animated: old != nil && mayMove)
         }
-        if new.isPlaying, newSong || old?.isPlaying != true { dance() }
-        if !new.isPlaying { bars.forEach { $0.removeAllAnimations() } }
+        if newSong || new.isPlaying != old?.isPlaying { new.isPlaying ? dance() : settle() }
     }
 
     func show(_ style: ArtworkStyle) {
@@ -241,6 +280,7 @@ final class MusicCard: NSView {
         playPause.frame = slot(isOpen ? 2 : 1)
         previous.frame = slot(isOpen ? 3 : 1)
         next.frame = slot(1)
+        mark.setFrameOrigin(NSPoint(x: ((button - mark.frame.width) / 2).rounded(), y: (30 - mark.frame.height) / 2))
         let end = bounds.width < 200 ? playPause.frame.minX - 2 : barsX - 6
         let splits = isOpen && hasLine
         words.frame = NSRect(x: 38, y: 0, width: splits ? openWordsWidth : max(0, end - 38), height: 30)
@@ -263,7 +303,7 @@ final class MusicCard: NSView {
         let start = barsX
         withoutAnimation {
             for (i, bar) in bars.enumerated() {
-                bar.bounds = CGRect(x: 0, y: 0, width: Self.barWidth, height: info?.isPlaying == true ? Self.rest[i] : 4)
+                bar.bounds = CGRect(x: 0, y: 0, width: Self.barWidth, height: info?.isPlaying == true ? Self.rest[i] : Self.dot)
                 bar.position = CGPoint(x: start + CGFloat(i) * 5, y: 15)
             }
         }
@@ -357,21 +397,54 @@ final class MusicCard: NSView {
 
     private var mayMove: Bool { window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
+    /// Both leave from the heights the bars have right now, so they may follow each other at any moment.
+    private func heights() -> [CGFloat] { bars.map { ($0.presentation() ?? $0).bounds.height } }
+
+    /// The bars rise one after the other, dance and come to rest.
     func dance() {
-        guard mayMove, !isOpen, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        let start = heights()
+        bars.forEach { $0.removeAnimation(forKey: "bars") }
+        placeBars()
+        guard mayMove, !isOpen else { return }
+        let time = ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.8 : Self.danceTime
+        let steps = Int(time * 5)
         for (i, bar) in bars.enumerated() {
-            let steps = 20
             let film = CAKeyframeAnimation(keyPath: "bounds.size.height")
             film.values = (0...steps).map { step -> CGFloat in
-                if step == steps { return Self.rest[i] }
-                let wave = sin(Double(step) * 1.9 + Double(i) * 1.3) * cos(Double(step) * 0.7 + Double(i * i))
-                return 5 + CGFloat(abs(wave)) * 17
+                let now = Double(step) * time / Double(steps)
+                let wave = 5 + CGFloat(abs(sin(Double(step) * 1.52 + Double(i) * 1.3) * cos(Double(step) * 0.56 + Double(i * i)))) * 17
+                let rise = Self.smooth((now - 0.07 * Double(i)) / 0.35), end = Self.smooth((time - now) / 0.8)
+                return start[i] + (Self.rest[i] + (wave - Self.rest[i]) * end - start[i]) * rise
             }
-            film.duration = Self.danceTime
+            film.calculationMode = .cubic
+            film.duration = time
             // 20 pictures a second look just as lively at this size.
-            film.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 20)
-            bar.add(film, forKey: "dance")
+            film.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
+            bar.add(film, forKey: "bars")
         }
+    }
+
+    /// The bars sink into dots, one after the other.
+    private func settle() {
+        let start = heights()
+        bars.forEach { $0.removeAnimation(forKey: "bars") }
+        placeBars()
+        guard mayMove, !isOpen else { return }
+        for (i, bar) in bars.enumerated() {
+            let sink = CABasicAnimation(keyPath: "bounds.size.height")
+            sink.fromValue = start[i]
+            sink.toValue = Self.dot
+            sink.duration = 0.42
+            sink.timingFunction = CAMediaTimingFunction(controlPoints: 0.35, 0, 0.15, 1)
+            sink.beginTime = bar.convertTime(CACurrentMediaTime(), from: nil) + 0.045 * Double(i)
+            sink.fillMode = .backwards
+            bar.add(sink, forKey: "bars")
+        }
+    }
+
+    private static func smooth(_ x: Double) -> CGFloat {
+        let x = CGFloat(min(1, max(0, x)))
+        return x * x * (3 - 2 * x)
     }
 
     private func turnPage() {
