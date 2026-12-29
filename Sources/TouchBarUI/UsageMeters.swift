@@ -78,6 +78,17 @@ final class UsageMetersView: NSView, Themed {
                 .foregroundColor: ink.withAlphaComponent(alpha)])
         }
         let grey = NSColor(white: 0.68, alpha: 1)
+        if Theme.isLine, let c = NSGraphicsContext.current?.cgContext {
+            text(meter.name, 14, .semibold, .white).draw(at: NSPoint(x: x - 2, y: 13))
+            text(meter.reset, 10.5, .regular, NSColor(white: 0.6, alpha: 1)).draw(at: NSPoint(x: x - 2, y: 3.5))
+            let value = text("\(meter.percent) %", 17, .medium, .white)
+            value.draw(at: NSPoint(x: x + wide - value.size().width, y: 7))
+            let line = CGRect(x: x - 2, y: 0.5, width: wide + 2, height: 2)
+            Foot.stroke(c, line, CGColor(gray: 1, alpha: 0.17 * alpha), glows: false)
+            let ink = meter.percent >= 90 ? Look.red : meter.percent >= 70 ? Look.amber : Look.clay
+            if meter.percent > 0 { Foot.stroke(c, CGRect(x: line.minX, y: line.minY, width: max(3, line.width * min(1, CGFloat(meter.percent) / 100)), height: 2), ink.withAlphaComponent(alpha).cgColor) }
+            return
+        }
         text(meter.name, 11, .medium, grey).draw(at: NSPoint(x: x, y: 13))
         let value = text("\(meter.percent) %", 13, .semibold, .white)
         value.draw(at: NSPoint(x: x + wide - value.size().width, y: 12))

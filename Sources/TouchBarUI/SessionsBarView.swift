@@ -139,6 +139,7 @@ final class SessionsBarView: NSView, Themed {
         let button = PillButton(color: .pill)
         button.layer?.masksToBounds = true
         let face = SessionChipFace()
+        button.foot = face.foot
         face.frame = button.bounds
         face.autoresizingMask = [.width, .height]
         button.addSubview(face)
@@ -225,10 +226,12 @@ final class SessionsBarView: NSView, Themed {
 
 /// Inside of a chip: colour edge, state mark, project above chat title.
 final class SessionChipFace: NSView {
+    /// The colour of the state, in the themes without tiles.
+    let foot = Foot(.element)
     private let edge = CALayer()
     private let mark = SymbolLayer(nil)
-    private let project = SessionChipFace.label(size: 12, weight: .semibold)
-    private let title = SessionChipFace.label(size: 11, weight: .regular)
+    private let project = Label(12, .semibold, open: 14)
+    private let title = Label(11, .regular, open: 10.5)
     private var activity: ClaudeActivity?
     private var theme: Theme?
     private(set) var spokenText = ""
@@ -236,6 +239,7 @@ final class SessionChipFace: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
+        layer?.addSublayer(foot)
         layer?.addSublayer(edge)
         layer?.addSublayer(mark)
         addSubview(project)
@@ -243,10 +247,6 @@ final class SessionChipFace: NSView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    private static func label(size: CGFloat, weight: NSFont.Weight) -> NSTextField {
-        Label(size, weight)
-    }
 
     func show(_ chip: ClaudeSessionChip) {
         let color = ProjectColor.color(chip.colorIndex)
@@ -261,8 +261,12 @@ final class SessionChipFace: NSView {
         withoutAnimation {
             edge.backgroundColor = color.cgColor
             edge.isHidden = !Theme.hasTiles
+            // The line and the words say it.
+            mark.isHidden = Theme.isLine
         }
         project.textColor = Theme.hasTiles ? color : .white
+        foot.color = Look.color(session.activity).withAlphaComponent([.thinking, .usingTool].contains(session.activity) ? 0.75 : 1).cgColor
+        foot.arrange()
         let calls = session.activity == .waitingForUser || session.activity == .failed
         title.textColor = Theme.hasTiles ? .white : calls ? Look.color(session.activity) : NSColor(white: 0.6, alpha: 1)
         let name = session.project.isEmpty ? "Claude" : session.project
@@ -283,6 +287,7 @@ final class SessionChipFace: NSView {
             edge.frame = CGRect(x: 0, y: 0, width: 4, height: bounds.height)
             mark.frame = CGRect(x: 8, y: 0, width: 16, height: bounds.height)
         }
+        foot.place(bounds.insetBy(dx: 6, dy: 0))
         var x: CGFloat = 26
         if Theme.isDots {
             // Signs differ in width, the words follow them.
@@ -290,12 +295,13 @@ final class SessionChipFace: NSView {
             withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: wide, height: bounds.height) }
             x = wide + 10
         }
+        if Theme.isLine { x = 4 }
         let width = max(0, bounds.width - x - 4)
         if title.stringValue.isEmpty {
-            project.frame = NSRect(x: x, y: ((bounds.height - 15) / 2).rounded(), width: width, height: 15)
+            project.frame = NSRect(x: x, y: ((bounds.height - 15) / 2).rounded() + Look.raise, width: width, height: 17)
         } else {
-            project.frame = NSRect(x: x, y: 14, width: width, height: 15)
-            title.frame = NSRect(x: x, y: 1, width: width, height: 14)
+            project.frame = NSRect(x: x, y: 14, width: width, height: Theme.isLine ? 17 : 15)
+            title.frame = NSRect(x: x, y: 1 + Look.raiseLower, width: width, height: 14)
         }
     }
 }

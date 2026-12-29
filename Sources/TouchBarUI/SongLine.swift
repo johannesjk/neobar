@@ -9,9 +9,14 @@ import Shared
 /// does nothing for it, and it only moves while `isMoving`.
 final class SongLine: NSView, Themed {
     private static let wavelength: CGFloat = 26
-    private static let height: CGFloat = 3.2
-    private static let thickness: CGFloat = 3.5
-    private static let handle = CGSize(width: 4, height: 20)
+    private static var height: CGFloat { Theme.isLine ? 2 : 3.2 }
+    private static var thickness: CGFloat { Theme.isLine ? 2.5 : 3.5 }
+    private static var handle: CGSize { CGSize(width: 4, height: Theme.isLine ? 13 : 20) }
+    /// At the foot of the bar or in its middle.
+    private var level: CGFloat { Theme.isLine ? 4 : bounds.midY }
+    /// Of the played part, in the line theme.
+    var tint = CGColor(gray: 1, alpha: 0.95) { didSet { paint() } }
+    private func paint() { withoutAnimation { wave.strokeColor = Theme.isLine ? tint : CGColor(gray: 1, alpha: 0.95) } }
     private static let gap: CGFloat = 5
     /// Seconds per wavelength.
     private static let pace: TimeInterval = 1.7
@@ -40,8 +45,6 @@ final class SongLine: NSView, Themed {
         played.anchorPoint = .zero
         wave.anchorPoint = .zero
         wave.fillColor = nil
-        wave.strokeColor = NSColor(white: 1, alpha: 0.95).cgColor
-        wave.lineWidth = Self.thickness
         wave.lineJoin = .round
         wave.contentsScale = 2
         played.addSublayer(wave)
@@ -49,7 +52,6 @@ final class SongLine: NSView, Themed {
         ahead.cornerRadius = Self.thickness / 2
         grip.backgroundColor = .white
         grip.cornerRadius = Self.handle.width / 2
-        grip.bounds = CGRect(origin: .zero, size: Self.handle)
         [played, ahead].forEach { field.addSublayer($0) }
         [field, grip].forEach { layer?.addSublayer($0) }
         for layer in [relief, floor] {
@@ -77,6 +79,8 @@ final class SongLine: NSView, Themed {
     func themeChanged() {
         let isDots = Theme.isDots
         withoutAnimation {
+            wave.lineWidth = Self.thickness
+            grip.bounds = CGRect(origin: .zero, size: Self.handle)
             field.mask = isDots ? lamps : nil
             wave.isHidden = isDots
             played.backgroundColor = isDots ? CGColor(gray: 1, alpha: 0.95) : nil
@@ -84,6 +88,7 @@ final class SongLine: NSView, Themed {
             ahead.cornerRadius = isDots ? 0 : Self.thickness / 2
             grip.opacity = isDots ? 0 : 1
         }
+        paint()
         drawnWidth = 0
         wave.removeAllAnimations()
         relief.removeAllAnimations()
@@ -219,10 +224,10 @@ final class SongLine: NSView, Themed {
         let start = x + half + Self.gap
         withoutAnimation {
             played.bounds = CGRect(x: 0, y: 0, width: max(0, x - half - Self.gap), height: bounds.height)
-            ahead.frame = CGRect(x: start, y: bounds.midY - Self.thickness / 2,
+            ahead.frame = CGRect(x: start, y: level - Self.thickness / 2,
                                  width: max(0, bounds.width - start), height: Self.thickness)
             ahead.isHidden = ahead.frame.width < Self.thickness
-            grip.position = CGPoint(x: x, y: bounds.midY)
+            grip.position = CGPoint(x: x, y: Theme.isLine ? Self.handle.height / 2 : bounds.midY)
         }
     }
 
@@ -231,7 +236,7 @@ final class SongLine: NSView, Themed {
         let path = CGMutablePath(), height = isWavy ? Self.height : 0, step: CGFloat = 2
         for i in 0...Int((drawnWidth + 2 * Self.wavelength) / step) {
             let x = CGFloat(i) * step
-            let point = CGPoint(x: x, y: bounds.midY + sin(x / Self.wavelength * 2 * .pi) * height)
+            let point = CGPoint(x: x, y: level + sin(x / Self.wavelength * 2 * .pi) * height)
             if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         return path

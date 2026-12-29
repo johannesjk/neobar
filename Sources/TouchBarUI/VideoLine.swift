@@ -24,8 +24,8 @@ final class VideoLine: NSView, FingerFollower, Themed {
     private static let red = CGColor(srgbRed: 1, green: 0.16, blue: 0.22, alpha: 1)
     private static let handle = CGSize(width: 5, height: 24)
     private static var gap: CGFloat { Theme.isDots ? 2 * Dots.pitch : 2 }
-    private static var base: CGFloat { Theme.isDots ? 0 : 5 }
-    private static var thickness: CGFloat { Theme.isDots ? Dots.pitch : 5 }
+    private static var base: CGFloat { Theme.isDots ? 0 : Theme.isLine ? 0.5 : 5 }
+    private static var thickness: CGFloat { Theme.isDots ? Dots.pitch : Theme.isLine ? 3 : 5 }
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 30))
@@ -109,7 +109,7 @@ final class VideoLine: NSView, FingerFollower, Themed {
         guard bounds.width > 2 * half else { return }
         let line = CGMutablePath(), hill = CGMutablePath()
         let hasHeat = !details.heat.isEmpty
-        let y = hasHeat ? Self.base : Theme.isDots ? 4 * Dots.pitch : ((bounds.height - Self.thickness) / 2).rounded()
+        let y = hasHeat ? Self.base : Theme.isDots ? 4 * Dots.pitch : Theme.isLine ? Self.base : ((bounds.height - Self.thickness) / 2).rounded()
         var starts = duration > 0 ? details.chapters.map { min(1, $0.start / duration) } : []
         if starts.first != 0 { starts.insert(0, at: 0) }
         for (i, start) in starts.enumerated() {

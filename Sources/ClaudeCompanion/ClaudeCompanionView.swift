@@ -216,6 +216,7 @@ import Shared
             companionView.noticed = text.tag != nil
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            companionView.showFoot(text.face)
             companionView.usage.contents = Self.image(text.face, form: form, tag: text.tag, activity: text.activity)
             CATransaction.commit()
         }
@@ -280,6 +281,8 @@ import Shared
 @MainActor final class CompanionView: NSView {
     let figure = CALayer()
     let usage = CALayer()
+    /// The tighter limit, in the themes that keep such things at the foot.
+    private let foot = Foot(.element)
     private(set) var form = CompanionForm.main
     var noticed = false { didSet { if noticed != oldValue { placeLayers() } } }
     var onFormChange: (() -> Void)?
@@ -289,6 +292,7 @@ import Shared
         super.init(frame: CGRect(x: 0, y: 0, width: CompanionForm.main.width, height: PotFigure.size.height))
         wantsLayer = true
         layerContentsRedrawPolicy = .never
+        layer?.addSublayer(foot)
         for sublayer in [figure, usage] {
             sublayer.contentsScale = 2
             layer?.addSublayer(sublayer)
@@ -323,7 +327,20 @@ import Shared
         CATransaction.setDisableActions(true)
         figure.frame = CGRect(origin: origin, size: PotFigure.size)
         usage.frame = CGRect(origin: CGPoint(x: origin.x + form.textX(noticed: noticed), y: origin.y), size: form.textSize(noticed: noticed))
+        foot.place(CGRect(x: origin.x + 1, y: 0, width: form.width - 1, height: bounds.height))
+        foot.isHidden = foot.isHidden || form != .main
         CATransaction.commit()
+    }
+
+    func showFoot(_ face: UsageFace) {
+        foot.color = switch face.level {
+        case .calm: ClaudeMark.clay
+        case .warm: Ink.amber
+        case .critical: Ink.red
+        }
+        foot.show(Double(face.percent ?? 0) / 100)
+        foot.opacity = face.stale ? 0.5 : 1
+        placeLayers()
     }
 
     /// What comes next fades in over what is there.
