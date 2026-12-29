@@ -46,15 +46,15 @@ final class HomeBarView: NSView {
     var onTick: (() -> Void)?
     var onScreenshot: (() -> Void)?
 
-    private let brightness = FaceKey(colors: LevelSlider.colors(.brightness), label: "Helligkeit")
-    private let volume = FaceKey(colors: LevelSlider.colors(.volume), label: "Lautstärke")
+    private let brightness = FaceKey(colors: LevelSlider.keyColors(.brightness), label: "Helligkeit")
+    private let volume = FaceKey(colors: LevelSlider.keyColors(.volume), label: "Lautstärke")
     private let camera = FaceKey(colors: CameraFace.colors, label: "Bildschirmfoto", pictureSize: CameraFace.size)
     private let sliders: [SystemLevel: LevelSlider] = [.brightness: LevelSlider(.brightness), .volume: LevelSlider(.volume)]
     private(set) var openLevel: SystemLevel?
     /// Counts the transitions, so that an interrupted one does not end the next.
     private var morphs = 0
     private let back = FaceKey(colors: [CGColor(gray: 0.34, alpha: 1), CGColor(gray: 0.24, alpha: 1)], label: "Zurück zur Leiste")
-    private let app = FaceKey(colors: [CGColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1), CGColor(srgbRed: 0.93, green: 0.63, blue: 0.42, alpha: 1)],
+    private let app = FaceKey(colors: [],
                               label: "Claude öffnen")
     private let noChats = NSTextField(labelWithString: "Gerade läuft kein Chat auf diesem Mac")
     private(set) var isOverviewOpen = false
@@ -128,7 +128,6 @@ final class HomeBarView: NSView {
         usage.isHidden = true
         usage.layer?.masksToBounds = true
         overview.onTouch = touched
-        app.show(symbolBitmap("sparkle", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
         app.takesTouches = false
         app.onTap = { [weak self] in
             self?.showOverview(false)
@@ -169,14 +168,13 @@ final class HomeBarView: NSView {
         card.onClose = { [weak self] in self?.showMusic(false) }
         connect(brightness, .brightness)
         connect(volume, .volume)
-        camera.show(CameraFace.draw(open: true))
         camera.onTap = { [weak self] in
             self?.camera.flash()
             self?.camera.play([CameraFace.draw(open: false), CameraFace.draw(open: true)], times: [0, 0.7, 1], duration: 0.5)
             self?.onScreenshot?()
         }
         card.isHidden = true
-        refreshLevels()
+        dress()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -746,6 +744,33 @@ final class HomeBarView: NSView {
         }
         RunLoop.main.add(timer, forMode: .common)
         leaving = timer
+    }
+
+    // MARK: Theme
+
+    /// Draws every picture anew in the theme that is now current. Nothing changes its place.
+    func themeChanged() {
+        if window != nil {
+            let fade = CATransition()
+            fade.duration = 0.35
+            layer?.add(fade, forKey: "theme")
+        }
+        dress()
+        sliders.values.forEach { $0.restyle() }
+        now.themeChanged()
+        hours.needsDisplay = true
+    }
+
+    private func dress() {
+        brightness.colors = LevelSlider.keyColors(.brightness)
+        volume.colors = LevelSlider.keyColors(.volume)
+        camera.colors = CameraFace.colors
+        camera.show(CameraFace.draw(open: true))
+        app.colors = Theme.isPlain ? PlainFaces.key : PlainFaces.pair((0.85, 0.47, 0.34), (0.93, 0.63, 0.42))
+        app.show(Theme.isPlain ? LevelFace.picture { ClaudeMark.draw($0, size: 22, color: ClaudeMark.clay) }
+                 : symbolBitmap("sparkle", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
+        shownSteps = [:]
+        refreshLevels()
     }
 
     // MARK: The way back

@@ -28,6 +28,12 @@ struct Pose {
     var alert: CGFloat = 0           // exclamation mark
     var eyes = Eyes.dot
     var mouth = Mouth.none
+    // Only the plain theme uses these, see SparkFigure.
+    var spin: CGFloat = 0            // degrees
+    var grow: CGFloat = 1
+    var dim: CGFloat = 0             // drained colour
+    var badge: CGFloat = 0           // size of the sign
+    var sign = SparkFigure.Sign.none
 
     func blended(to b: Pose, _ t: CGFloat) -> Pose {
         func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * t }
@@ -42,11 +48,13 @@ struct Pose {
         p.hammer = mix(hammer, b.hammer); p.hammerAngle = mix(hammerAngle, b.hammerAngle)
         p.wilt = mix(wilt, b.wilt); p.snooze = mix(snooze, b.snooze)
         p.dots = mix(dots, b.dots); p.alert = mix(alert, b.alert)
+        p.spin = mix(spin, b.spin); p.grow = mix(grow, b.grow); p.dim = mix(dim, b.dim); p.badge = mix(badge, b.badge)
         return p
     }
 
     /// The still image for an activity.
     static func rest(_ activity: ClaudeActivity) -> Pose {
+        guard !Theme.isPlain else { return sparkRest(activity) }
         var p = Pose()
         switch activity {
         case .sleeping:
@@ -75,6 +83,7 @@ struct Pose {
 
     /// Key poses for the one-off animation into `activity`, with the time each is reached (seconds).
     static func keys(from old: Pose, into activity: ClaudeActivity) -> [(at: CGFloat, pose: Pose)] {
+        guard !Theme.isPlain else { return sparkKeys(from: old, into: activity) }
         let end = rest(activity)
         func with(_ change: (inout Pose) -> Void) -> Pose { var p = end; change(&p); return p }
         switch activity {
@@ -271,6 +280,7 @@ enum Ink {
     static let dullClay = rgb(0x9C6656), dullRim = rgb(0xB88472), withered = rgb(0xA89A7C)
     static let leaf = rgb(0x7FC86A), amber = rgb(0xFFB52E), pink = rgb(0xFF9DAE), red = rgb(0xFF5A48)
     static let cream = rgb(0xFFE9D2), wood = rgb(0xD8B08A), steel = rgb(0xDDE3EA)
+    static let white = rgb(0xF5F5F5), ash = rgb(0x77716D), green = rgb(0x30D158)
     static let quiet = rgb(0xA99C92), track = rgb(0x4A4039)
 
     static func rgb(_ hex: Int) -> CGColor {
