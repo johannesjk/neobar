@@ -94,8 +94,8 @@ NeoBar changes no system files.
 ## Privacy
 
 - What you type is never stored or logged. Suggestions come from Apple's dictionary service on your Mac.
-- Password fields and terminals are never read. You can switch suggestions off for any app.
-- From Claude's session files NeoBar takes only the status, not the conversation.
+- Suggestions are off by default. When on, NeoBar reads the text just before the cursor. It skips protected password fields and common terminal apps. It cannot recognise a terminal inside an editor such as VS Code, or a password that a page shows in plain text. You can switch suggestions off for any app.
+- NeoBar opens Claude Code's local session files and transcripts. From them it uses the status, the names of projects and folders, chat titles and the ids needed to open a chat. Prompts and answers are not kept or shown. The names of about 40 projects are saved with their colours in NeoBar's settings. None of this leaves your Mac.
 - NeoBar itself goes online only for the weather, and only if you have entered a place. The Chrome extension may load the cover image from the address the page supplies, and for videos the thumbnail and the small preview pictures from YouTube's own image server. What you watch goes only to NeoBar on this Mac and is not stored.
 
 ## Battery
@@ -112,6 +112,7 @@ Tools/measure/measure -b idle -d 60 NeoBar
 - NeoBar relies on private Apple interfaces, because there is no public way to add permanent Touch Bar items. It looks them up at run time and stays off if one is missing, but a macOS update can break it.
 - Control Center, Spotlight and similar surfaces take the app region away from every Touch Bar app. NeoBar moves its bar over the full width for that time.
 - macOS offers one slot for such items, left of Apple's own buttons, 56 × 30 points in size.
+- Claude's session files and the links into its app are not documented either, so an update of Claude can break the project keys.
 - Apple Podcasts offers no usable interface, so it is not supported.
 
 ## Code
@@ -127,4 +128,8 @@ Tools/measure/measure -b idle -d 60 NeoBar
 | `Tools/measure` | power measurement |
 | `Tests`, `Scripts/test.sh` | automatic tests; they use pretend levels and leave display and sound alone |
 
-NeoBar is an independent project. It is not affiliated with or endorsed by Apple or Anthropic. No licence has been chosen yet.
+## Licence
+
+[MIT](LICENSE). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+NeoBar is an independent project. It is not affiliated with or endorsed by Apple, Anthropic, Google or Spotify. Product names belong to their owners.

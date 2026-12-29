@@ -21,6 +21,8 @@ if [[ -L "$manifest" || -L "$helper" ]]; then echo "Dort liegt ein Verweis, nich
 build="$(mktemp -d)"
 trap 'rm -rf "$build"' EXIT
 swiftc -O -swift-version 5 -o "$build/helper" "$here/main.swift"
+# Verhindert, dass andere Programme eigenen Code in den Helfer laden.
+codesign --force --sign - --options runtime "$build/helper"
 
 mkdir -p "$app_dir" "$(dirname "$manifest")"
 # Austauschen statt überschreiben, falls gerade ein Helfer läuft.

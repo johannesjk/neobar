@@ -13,7 +13,7 @@ struct NoticeTag: Equatable {
 
     var color: CGColor { ProjectColor.color(colorIndex).cgColor }
 
-    /// "KI-Werkstatt" is KI, Werkstatt; "NeoBar" is Neo, Bar.
+    /// "Web-Shop" is Web, Shop; "NeoBar" is Neo, Bar.
     static func words(_ name: String) -> [String] {
         var words = [""], previous: Character = " "
         for c in name {

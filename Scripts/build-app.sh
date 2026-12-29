@@ -12,5 +12,6 @@ cp "$bin" "$app/Contents/MacOS/NeoBar"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 identity="${NEOBAR_IDENTITY:-NeoBar}"
 security find-identity -p codesigning | grep -F "\"$identity\"" >/dev/null || identity=-
-codesign --force --sign "$identity" --timestamp=none "$app"
+# The hardened runtime keeps other programs from loading their code into NeoBar and using its permissions.
+codesign --force --sign "$identity" --options runtime --entitlements Resources/NeoBar.entitlements --timestamp=none "$app"
 echo "$PWD/$app"

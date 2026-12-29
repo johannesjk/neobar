@@ -69,8 +69,14 @@ NeoBar ändert keine Systemdateien.
 
 ## Datenschutz, Strom und Grenzen
 
-- Was du tippst, wird nie gespeichert. Passwortfelder und Terminals werden nicht gelesen. NeoBar selbst geht nur für das Wetter ins Netz und nur, wenn du einen Ort eingetragen hast. Die Chrome-Erweiterung lädt bei Bedarf das Cover von der Adresse, die die Seite nennt, und bei Videos das Vorschaubild und die kleinen Bilder zum Ziehen von YouTubes Bildserver. Was du schaust, geht nur an NeoBar auf diesem Mac und wird nicht gespeichert.
+- Was du tippst, wird nie gespeichert. Wortvorschläge sind ab Werk aus. Eingeschaltet liest NeoBar den Text direkt vor dem Cursor. Geschützte Passwortfelder und gängige Terminal-Apps lässt es aus. Ein Terminal in einem Editor wie VS Code oder ein Passwort, das eine Seite im Klartext anzeigt, erkennt es nicht. Im Menü lassen sich die Vorschläge für jede App ausschalten.
+- NeoBar öffnet die lokalen Sitzungsdateien und Verläufe von Claude Code. Daraus nutzt es den Status, Projekt- und Ordnernamen, Chat-Titel und die Kennungen zum Öffnen eines Chats. Fragen und Antworten werden weder behalten noch angezeigt. Die Namen von etwa 40 Projekten merkt es sich mit ihrer Farbe in den Einstellungen. Nichts davon verlässt deinen Mac.
+- NeoBar selbst geht nur für das Wetter ins Netz und nur, wenn du einen Ort eingetragen hast. Die Chrome-Erweiterung lädt bei Bedarf das Cover von der Adresse, die die Seite nennt, und bei Videos das Vorschaubild und die kleinen Bilder zum Ziehen von YouTubes Bildserver. Was du schaust, geht nur an NeoBar auf diesem Mac und wird nicht gespeichert.
 - Im Leerlauf etwa 0,01 % CPU und 16 MB Speicher, gemessen über 30 Sekunden auf einem M2. Beim Tippen ist die fertige App noch nicht gemessen.
-- NeoBar nutzt inoffizielle Apple-Schnittstellen. Ein macOS-Update kann sie unbrauchbar machen.
+- NeoBar nutzt inoffizielle Apple-Schnittstellen. Ein macOS-Update kann sie unbrauchbar machen. Auch Claudes Sitzungsdateien und die Links in die Claude-App sind nicht dokumentiert, ein Claude-Update kann die Projekttasten stören.
 
-NeoBar ist ein unabhängiges Projekt und gehört weder zu Apple noch zu Anthropic. Eine Lizenz ist noch nicht festgelegt.
+## Lizenz
+
+[MIT](LICENSE). Sicherheitslücken bitte wie in [SECURITY.md](SECURITY.md) beschrieben melden.
+
+NeoBar ist ein unabhängiges Projekt und gehört nicht zu Apple, Anthropic, Google oder Spotify. Produktnamen gehören ihren Inhabern.
