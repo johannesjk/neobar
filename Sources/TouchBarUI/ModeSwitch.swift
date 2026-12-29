@@ -81,11 +81,10 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
             light.isHidden = !Theme.isLight
             if Theme.isLight { ground.colors = nil }
             if Theme.isDots {
-                // A row of lamps under the chosen mode.
-                ground.colors = [CGColor.white, CGColor.white]
-                let row = Dots.mask()
-                row.contents = Dots.columns(340) { _ in 1 }
-                ground.mask = row
+                // Like every key that is switched on.
+                let on = Look.fill(.pillPressed).cgColor
+                ground.colors = [on, on]
+                ground.cornerRadius = 10
             }
             if Theme.isLine {
                 ground.colors = [Look.blue.cgColor, Look.blue.cgColor]
@@ -95,7 +94,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
                 ground.mask = line
             }
             for (i, mode) in Self.modes.enumerated() {
-                let image = whiteSymbol(mode.symbol, size: Theme.isDots ? 10 : 15, weight: .semibold)
+                let image = whiteSymbol(mode.symbol, size: 15, weight: .semibold)
                 icons[i].contents = image
                 icons[i].bounds = CGRect(x: 0, y: 0, width: CGFloat(image?.width ?? 0) / 2, height: CGFloat(image?.height ?? 0) / 2)
                 names[i].font = font
@@ -114,7 +113,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
     /// The places of all four, with `wide` as the one with its name.
     private func places(_ wide: BudsState.Mode?) -> [CGRect] {
         let count = CGFloat(Self.modes.count)
-        let small = wide == nil ? bounds.width / count : max(30, min(62, (bounds.width - 142) / (count - 1)))
+        let small = wide == nil ? bounds.width / count : max(30, min(62, (bounds.width - (Theme.isDots ? 164 : 142)) / (count - 1)))
         var x: CGFloat = 0
         return Self.modes.map { mode in
             let width = mode == wide ? bounds.width - small * (count - 1) : small

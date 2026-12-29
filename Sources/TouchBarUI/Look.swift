@@ -97,10 +97,10 @@ extension NSView {
 
     /// Beside the picture there is a gauge, if the key has a level and room for it.
     static func face(in key: CGRect, gauge: Bool) -> CGPoint {
-        CGPoint(x: key.midX - (gauge && Theme.isDots && hasGauge(key) ? 13 : 0), y: key.midY + raise)
+        CGPoint(x: key.midX - (gauge && Theme.isDots && hasGauge(key) ? 13.5 : 0), y: key.midY + raise)
     }
     static func gauge(in key: CGRect) -> CGRect {
-        Theme.isDots ? CGRect(x: key.midX + 9, y: key.minY, width: 21, height: key.height) : Theme.isLight ? key : key.insetBy(dx: 7, dy: 0)
+        Theme.isDots ? CGRect(x: key.midX + 7.5, y: key.minY, width: 21, height: key.height) : Theme.isLight ? key : key.insetBy(dx: 7, dy: 0)
     }
     static func hasGauge(_ key: CGRect) -> Bool { !Theme.hasTiles && (key.width >= 66 || !Theme.isDots) }
 }

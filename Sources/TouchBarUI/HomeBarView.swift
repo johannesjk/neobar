@@ -15,6 +15,8 @@ final class HomeBarView: NSView {
     private static let keyWidth: CGFloat = 74
     private static let cardWidth: CGFloat = 264
     /// Beside an open slider.
+    /// Its sign is narrower than one with a level beside it; so the gaps between them are alike.
+    private static var cameraWidth: CGFloat { Theme.isDots ? 50 : keyWidth }
     private static let smallKeyWidth: CGFloat = 48
     private static let smallCardWidth: CGFloat = 172
     private static let sliderWidth: CGFloat = 280
@@ -333,7 +335,7 @@ final class HomeBarView: NSView {
     /// The places of brightness, volume and camera, one of them perhaps as a slider.
     private func keyFrames(open: SystemLevel?, beside: Bool) -> [NSRect] {
         var x = bounds.width
-        let widths: [CGFloat] = open == nil ? [Self.keyWidth, Self.keyWidth, Self.keyWidth]
+        let widths: [CGFloat] = open == nil ? [Self.keyWidth, Self.keyWidth, Self.cameraWidth]
             : [open == .brightness ? Self.sliderWidth : Self.smallKeyWidth, open == .volume ? Self.sliderWidth : Self.smallKeyWidth, Self.smallKeyWidth]
         if beside {
             let end = widths[2], volume = bounds.width - widths[1]

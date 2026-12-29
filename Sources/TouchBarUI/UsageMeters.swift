@@ -102,7 +102,7 @@ final class UsageMetersView: NSView, Themed {
             let ink = meter.percent >= 90 ? Look.signal : NSColor.white
             for (range, ink) in [(0..<lit, ink), (lit..<count, NSColor(white: 1, alpha: 0.25))] {
                 c.setFillColor(ink.withAlphaComponent(ink.alphaComponent * alpha).cgColor)
-                for i in range { Dots.lamp(c, x + (CGFloat(i) + 0.5) * Dots.pitch, 5.5) }
+                for i in range { Dots.lamp(c, x + (CGFloat(i) + 0.5) * Dots.pitch, 4.5) }
                 c.fillPath()
             }
             return

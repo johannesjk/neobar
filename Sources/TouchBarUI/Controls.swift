@@ -323,7 +323,7 @@ final class ArtworkView: NSView, Themed {
         withoutAnimation {
             layer?.contentsGravity = isDots ? .resize : style.isIcon ? .resizeAspect : .resizeAspectFill
             layer?.magnificationFilter = isDots ? .nearest : .linear
-            layer?.contents = isDots ? style.thumbnail.flatMap { Dots.coarse($0, CGSize(width: 30, height: 30)) } : style.thumbnail
+            layer?.contents = isDots ? style.thumbnail.flatMap { Dots.coarse($0, CGSize(width: Dots.height, height: Dots.height)) } : style.thumbnail
             layer?.backgroundColor = Theme.hasTiles ? style.color.cgColor : nil
             layer?.mask = isDots && style.thumbnail != nil ? Dots.mask() : nil
             layer?.cornerRadius = isDots ? 0 : Theme.hasFoot ? 4 : radius

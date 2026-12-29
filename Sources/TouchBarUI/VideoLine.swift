@@ -24,7 +24,7 @@ final class VideoLine: NSView, FingerFollower, Themed {
     private static let red = CGColor(srgbRed: 1, green: 0.16, blue: 0.22, alpha: 1)
     private static let handle = CGSize(width: 5, height: 24)
     private static var gap: CGFloat { Theme.isDots ? 2 * Dots.pitch : 2 }
-    private static var base: CGFloat { Theme.isDots ? 0 : Theme.isLine ? 0.5 : 5 }
+    private static var base: CGFloat { Theme.isDots ? Dots.foot : Theme.isLine ? 0.5 : 5 }
     private static var thickness: CGFloat { Theme.isDots ? Dots.pitch : Theme.isLine ? 3 : 5 }
 
     init() {
@@ -126,9 +126,9 @@ final class VideoLine: NSView, FingerFollower, Themed {
             let columns = Int(bounds.width / Dots.pitch)
             for i in 0..<columns {
                 let value = details.heat[min(details.heat.count - 1, details.heat.count * i / max(1, columns))]
-                hill.addRect(CGRect(x: CGFloat(i) * Dots.pitch, y: 0, width: Dots.pitch, height: (value * 9).rounded() * Dots.pitch))
+                hill.addRect(CGRect(x: CGFloat(i) * Dots.pitch, y: 0, width: Dots.pitch, height: (value * Double(Dots.rows - 1)).rounded() * Dots.pitch))
             }
-            withoutAnimation { hills.forEach { $0.position = CGPoint(x: 0, y: Dots.pitch) } }
+            withoutAnimation { hills.forEach { $0.position = CGPoint(x: 0, y: Dots.foot + Dots.pitch) } }
         } else if hasHeat {
             let bottom = y + Self.thickness + (Theme.isDots ? 0 : 1.5), height = bounds.height - bottom - 1
             let points = details.heat.enumerated().map { i, value in

@@ -13,7 +13,9 @@ import Shared
     private static var drawn: [String: CGImage] = [:]
 
     /// How much the face shrinks to leave room for the ring.
-    static let scaleInRing: CGFloat = 0.82
+    static var scaleInRing: CGFloat { Theme.isDots ? 0.6 : 0.82 }
+    /// In the dots theme as high as every sign, and made of lamps.
+    private static var radius: CGFloat { Theme.isDots ? 10.4 : 13.4 }
 
     /// With a `level` a ring around it shows the battery.
     static func draw(_ mode: BudsState.Mode?, level: Int?, onlyRing: Bool = false) -> CGImage? {
@@ -28,12 +30,11 @@ import Shared
         c.setLineCap(.round)
         if let step, let level {
             c.setLineWidth(2.2)
-            // A ring of 28 lamps.
-            if Theme.isDots { c.setLineDash(phase: 0, lengths: [0.001, 13.4 * 2 * .pi / 28 - 0.001]) }
+            if Theme.isDots { c.setLineDash(phase: 0, lengths: [0.001, radius * 2 * .pi / 22 - 0.001]) }
             c.setStrokeColor(rgb(1, 1, 1, 0.28))
-            c.strokeEllipse(in: CGRect(x: -13.4, y: -13.4, width: 26.8, height: 26.8))
+            c.strokeEllipse(in: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
             c.setStrokeColor(level <= 20 ? low : cream)
-            c.addArc(center: .zero, radius: 13.4, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi * max(0.02, min(1, CGFloat(step) / 25)), clockwise: true)
+            c.addArc(center: .zero, radius: radius, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi * max(0.02, min(1, CGFloat(step) / 25)), clockwise: true)
             c.strokePath()
             c.setLineDash(phase: 0, lengths: [])
             c.scaleBy(x: scaleInRing, y: scaleInRing)
@@ -54,14 +55,14 @@ import Shared
     private static func lamps(_ c: CGContext, _ mode: BudsState.Mode?) {
         c.setFillColor(mode == nil ? CGColor(gray: 0.55, alpha: 1) : PlainFaces.white)
         for (r, row) in Dots.map("bud")!.enumerated() { for (i, lamp) in row.enumerated() where lamp == "#" {
-            let x = i - 4, y = 4 - r, isMiddle = abs(x) <= 2 && abs(y) <= 2 && abs(x) + abs(y) < 4
+            let x = CGFloat(i) - 3.5, y = 3.5 - CGFloat(r), isMiddle = abs(x) < 2 && abs(y) < 2
             let isDark = switch mode {
             case .transparency: isMiddle
             case .adaptive: isMiddle && x > 0
             case .off: x == y && isMiddle
             default: false
             }
-            if !isDark { Dots.lamp(c, CGFloat(x) * 2.5, CGFloat(y) * 2.5, 2.5) }
+            if !isDark { Dots.lamp(c, x * Dots.pitch, y * Dots.pitch) }
         } }
         c.fillPath()
     }

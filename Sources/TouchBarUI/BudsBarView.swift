@@ -30,7 +30,7 @@ final class BudsBarView: NSView, Themed {
     private var openWidth: CGFloat = 656
 
     private static let gap: CGFloat = 8
-    private static let small = CATransform3DMakeScale(BudFace.scaleInRing, BudFace.scaleInRing, 1)
+    private static var small: CATransform3D { CATransform3DMakeScale(BudFace.scaleInRing, BudFace.scaleInRing, 1) }
     private var keyScale: CATransform3D { state?.least == nil ? CATransform3DIdentity : Self.small }
 
     /// Going back it must not swing past its small key: the face would leave its place and jump back.
@@ -104,6 +104,7 @@ final class BudsBarView: NSView, Themed {
         withoutAnimation {
             skin.colors = BudFace.colors
             layer?.cornerRadius = Look.radius(10)
+            if !isOpen { face.transform = keyScale }
         }
         drawFace()
     }

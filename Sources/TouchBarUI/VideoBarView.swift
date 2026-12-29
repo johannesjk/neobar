@@ -54,7 +54,7 @@ final class VideoBarView: NSView, Themed, Footed {
     private var asked: Int?
 
     static let rates = [1, 1.25, 1.5, 2]
-    private static let pictureSize = CGSize(width: 53, height: 30)
+    private static var pictureSize: CGSize { Theme.isDots ? CGSize(width: 14 * Dots.pitch, height: Dots.height) : CGSize(width: 53, height: 30) }
     private static let button: CGFloat = 46
     private static let gap: CGFloat = 6
 
@@ -157,7 +157,7 @@ final class VideoBarView: NSView, Themed, Footed {
         // A place under the finger has to be recognised, so it stays sharp.
         let isDots = Theme.isDots && !isPreview && image != nil
         withoutAnimation {
-            picture.contents = isDots ? image.flatMap { Dots.coarse($0, CGSize(width: 54, height: 30)) } : image
+            picture.contents = isDots ? image.flatMap { Dots.coarse($0, Self.pictureSize) } : image
             picture.magnificationFilter = isDots ? .nearest : .linear
             picture.mask = isDots ? Dots.mask() : nil
             picture.cornerRadius = isDots ? 0 : Theme.hasFoot ? 4 : 7
@@ -457,7 +457,7 @@ final class VideoBarView: NSView, Themed, Footed {
         foot?.place(bounds)
         let height = bounds.height
         if isOpen { openWidth = bounds.width }
-        withoutAnimation { picture.frame = isOpen ? CGRect(origin: .zero, size: Self.pictureSize) : MusicCard.coverPlace }
+        withoutAnimation { picture.frame = isOpen ? CGRect(origin: CGPoint(x: 0, y: Theme.isDots ? Dots.foot : 0), size: Self.pictureSize) : MusicCard.coverPlace }
         let width: CGFloat = isNarrow ? 40 : Self.button
         var x = openWidth
         for button in [speed, captions, forward, playPause, back] {

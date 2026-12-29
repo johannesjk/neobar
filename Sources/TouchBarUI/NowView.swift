@@ -262,7 +262,7 @@ final class NowView: NSView, FingerFollower, Themed, Footed {
 /// The next hours over the whole bar. A still picture.
 final class HoursView: NSView, Themed {
     private var hours: [WeatherHour] = []
-    private static let least: CGFloat = 68
+    private static var least: CGFloat { Theme.isDots ? 80 : 68 }
 
     init() {
         super.init(frame: .zero)
@@ -294,13 +294,13 @@ final class HoursView: NSView, Themed {
             if Theme.isLine { Foot.stroke(c, CGRect(x: place.minX + 1, y: 0.5, width: place.width - 3, height: 2), Look.color(hour.sky, day: hour.isDay).cgColor) }
             NSBezierPath(roundedRect: place, xRadius: 8, yRadius: 8).addClip()
             NSGradient(colors: WeatherFace.colors(hour.sky, day: hour.isDay).compactMap(NSColor.init(cgColor:)))?.draw(in: place, angle: 0)
-            c.translateBy(x: place.minX + 1, y: 2.5 + Look.raise)
-            let scale = Theme.isDots ? 2.5 / Dots.pitch : 0.82
+            c.translateBy(x: place.minX + 1, y: Theme.isDots ? 0 : 2.5 + Look.raise)
+            let scale = Theme.isDots ? 1 : 0.82
             c.scaleBy(x: scale, y: scale)
             c.setLineCap(.round)
             WeatherFace.draw(c, hour.sky, day: hour.isDay)
             c.restoreGState()
-            let x = place.minX + (Theme.isDots ? 33 : 30)
+            let x = place.minX + (Theme.isDots ? 38 : 30)
             func text(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, _ ink: NSColor, _ at: NSPoint) -> CGFloat {
                 let text = NSAttributedString(string: s, attributes: [.font: Look.font(size, weight, digits: true), .foregroundColor: ink])
                 text.draw(at: at)

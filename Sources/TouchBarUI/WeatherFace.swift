@@ -64,8 +64,8 @@ enum WeatherFace {
 
     static func orb(_ c: CGContext, _ sky: Sky, day: Bool) {
         guard !Theme.isDots else {
-            guard hasCloud(sky) else { return day ? lamps(c, "sun", 1, 0, PlainFaces.sunlight) : lamps(c, "moon", 2, 1, PlainFaces.moonlight) }
-            return lamps(c, day ? "sun.small" : "moon.small", sky == .showers ? 0 : 1, sky == .showers ? 0 : 1, day ? PlainFaces.sunlight : PlainFaces.moonlight)
+            guard hasCloud(sky) else { return day ? lamps(c, "sun", 1, 1, PlainFaces.sunlight) : lamps(c, "moon", 1, 1, PlainFaces.moonlight) }
+            return lamps(c, day ? "sun.small" : "moon.small", sky == .showers ? 0 : 1, 1, day ? PlainFaces.sunlight : PlainFaces.moonlight)
         }
         c.saveGState()
         defer { c.restoreGState() }
@@ -98,7 +98,8 @@ enum WeatherFace {
 
     static func cloud(_ c: CGContext, _ sky: Sky) {
         guard !Theme.isDots else {
-            return lamps(c, "cloud", 1, sky.isWet || sky == .fog ? 1 : hasOrb(sky) ? 4 : 3, CGColor(gray: sky == .storm ? 0.55 : 0.9, alpha: 1))
+            let (name, y) = sky == .fog ? ("cloud.flat", 1) : sky == .showers ? ("cloud", 2) : sky.isWet ? ("cloud", 1) : hasOrb(sky) ? ("cloud", 4) : ("cloud.big", 2)
+            return lamps(c, name, 1, y, CGColor(gray: sky == .storm ? 0.55 : 0.9, alpha: 1))
         }
         let falls = sky.isWet || sky == .fog, y: CGFloat = falls ? 11 : hasOrb(sky) ? 5 : 7.5
         let shape = CGMutablePath()
@@ -123,11 +124,11 @@ enum WeatherFace {
         guard !Theme.isDots else {
             let blue = CGColor(srgbRed: 0.45, green: 0.80, blue: 1, alpha: 1), x = [2, 5, 8][i]
             switch sky {
-            case .drizzle: lamps(c, "lamp", x, i == 1 ? 9 : 7, blue)
+            case .drizzle: lamps(c, "lamp", x, i == 1 ? 8 : 7, blue)
             case .rain, .showers: lamps(c, "drop", x - 1, 7, blue)
-            case .snow: lamps(c, "lamp", x, i == 1 ? 9 : 7, .white); lamps(c, "lamp", x - 1, i == 1 ? 7 : 9, .white)
-            case .storm: if i == 1 { lamps(c, "bolt.small", 4, 5, PlainFaces.sunlight) }
-            case .fog: if i < 2 { lamps(c, "line", 1 + i, i == 0 ? 7 : 9, CGColor(gray: 1, alpha: 0.6)) }
+            case .snow: lamps(c, "lamp", x, i == 1 ? 8 : 7, .white); lamps(c, "lamp", x - 1, i == 1 ? 7 : 8, .white)
+            case .storm: if i == 1 { lamps(c, "bolt.small", 4, 4, PlainFaces.sunlight) }
+            case .fog: if i < 2 { lamps(c, "line", 1 + i, i == 0 ? 6 : 8, CGColor(gray: 1, alpha: 0.6)) }
             case .clear, .fair, .cloudy: break
             }
             return
@@ -163,7 +164,7 @@ enum WeatherFace {
 
     /// A calendar sheet in the same style.
     static func calendar(_ c: CGContext) {
-        guard !Theme.isDots else { return lamps(c, "calendar", 1, 0, PlainFaces.white) }
+        guard !Theme.isDots else { return lamps(c, "calendar", 1, 1, PlainFaces.white) }
         guard !Theme.isPlain else { return PlainFaces.calendar(c) }
         let sheet = CGRect(x: 7, y: 4, width: 20, height: 20)
         c.saveGState()

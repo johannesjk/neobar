@@ -369,7 +369,7 @@ enum LevelFace {
     static func draw(_ level: SystemLevel, _ value: Double) -> CGImage? {
         picture { c in
             guard !Theme.isDots else {
-                let sign = level == .brightness ? value < 0.3 ? "sun.small" : "sun" : value <= 0 ? "speaker.off" : value < 0.5 ? "speaker.low" : "speaker.high"
+                let sign = level == .brightness ? value < 0.3 ? "sun.low" : "sun" : value <= 0 ? "speaker.off" : value < 0.5 ? "speaker.low" : "speaker.high"
                 return Dots.draw(c, Dots.map(sign)!, middle: .zero, color: PlainFaces.white)
             }
             switch level {
