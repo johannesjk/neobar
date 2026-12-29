@@ -23,7 +23,7 @@ import Foundation
     private var server: SocketServer?
     /// Several Chrome profiles mean several helpers; the last one that started playing counts.
     private var active: Int?
-    private var playing: [Int: Bool] = [:]
+    private var last: [Int: PlayerUpdate] = [:]
 
     nonisolated static var defaultSocketPath: String? {
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -57,7 +57,7 @@ import Foundation
         server?.stop()
         server = nil
         active = nil
-        playing = [:]
+        last = [:]
     }
 
     func send(_ command: Command) {
@@ -69,27 +69,28 @@ import Foundation
         if let active { server?.send(#"{"type":"command","command":"seek","position":\#(position)}"#, to: active) }
     }
 
-    private func received(_ event: SocketServer.Event, from id: Int) {
+    func received(_ event: SocketServer.Event, from id: Int) {
         switch event {
         case .state(let update):
-            let starts = update.state == .playing && playing[id] != true
-            playing[id] = update.state == .playing
+            let starts = update.state == .playing && last[id]?.state != .playing
+            last[id] = update
             if active == nil || starts { active = id }
             if active == id { onUpdate?(update) }
         case .artwork(let image, let trackKey):
             if active == id { onArtwork?(image, trackKey) }
         case .closed:
-            playing[id] = nil
+            last[id] = nil
             if active == id {
-                active = nil
-                onUpdate?(nil)
+                // Another profile may still be playing.
+                active = last.first { $0.value.state == .playing }?.key
+                onUpdate?(active.flatMap { last[$0] })
             }
         }
     }
 }
 
 /// Runs on its own queue and only wakes up when a helper connects or sends something.
-private final class SocketServer: @unchecked Sendable {
+final class SocketServer: @unchecked Sendable {
     enum Event: @unchecked Sendable {
         case state(PlayerUpdate)
         case artwork(CGImage, trackKey: String)

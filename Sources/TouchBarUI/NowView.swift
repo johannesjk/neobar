@@ -34,6 +34,8 @@ final class NowView: NSView, FingerFollower {
     private let pile = CALayer()
     private var timer: Timer?
     private var touchID: (any NSObjectProtocol)?
+    /// Without a forecast: is it only missing, or was no place chosen?
+    var hasPlace = false { didSet { if hasPlace != oldValue { showContent() } } }
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.wide, height: 30))
@@ -131,8 +133,8 @@ final class NowView: NSView, FingerFollower {
             more.stringValue = Self.outlook(forecast, now: now)
         } else {
             pile.contents = whiteSymbol("cloud.sun.fill", size: 16)
-            main.stringValue = isNarrow ? "Ort?" : "Wetter"
-            more.stringValue = "im Menü Ort wählen"
+            main.stringValue = isNarrow ? hasPlace ? "…" : "Ort?" : "Wetter"
+            more.stringValue = hasPlace ? "noch nicht geladen" : "im Menü Ort wählen"
         }
         withoutAnimation { ground.colors = colors }
         setAccessibilityLabel([time, date, main, more].map(\.stringValue).joined(separator: ", "))

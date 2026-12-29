@@ -124,4 +124,18 @@ import Shared
         #expect(AgendaMonitor.plan([at(-2)], now: now).show == at(-2))
         #expect(AgendaMonitor.plan([at(-6)], now: now).show == nil)
     }
+
+    @Test func overMidnight() {
+        let night = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23, minute: 50))!
+        let start = night + 20 * 60
+        #expect(NowView.clock(start) == "00:10")
+        #expect(NowView.countdown(start, now: night, short: false) == "in 20 Min., 00:10")
+        #expect(AgendaMonitor.plan([Appointment(title: "Feuerwerk", start: start, link: nil)], now: night).show?.start == start)
+func hour(_ n: Double, _ sky: Sky, _ chance: Int) -> WeatherHour {
+            WeatherHour(start: night + 600 + n * 3600, degrees: 1, sky: sky, isDay: false, rainChance: chance)
+        }
+        let hours = [hour(0, .clear, 0), hour(1, .rain, 80), hour(2, .clear, 0)]
+        let forecast = Forecast(place: "Ort", degrees: 1, sky: .clear, isDay: false, low: 0, high: 2, hours: hours)
+        #expect(NowView.outlook(forecast, now: night) == "Regen ab 1 Uhr")
+    }
 }

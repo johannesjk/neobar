@@ -18,7 +18,11 @@ import Shared
     private var tokens: [(NotificationCenter, any NSObjectProtocol)] = []
     private var sent: Appointment?
 
-    public init() {}
+    /// Stands in for the calendar in tests.
+    private let source: ((Date) -> [Appointment])?
+
+    public convenience init() { self.init(source: nil) }
+    init(source: ((Date) -> [Appointment])?) { self.source = source }
 
     public static var isAllowed: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
     public static var isUndecided: Bool { EKEventStore.authorizationStatus(for: .event) == .notDetermined }
@@ -30,7 +34,7 @@ import Shared
 
     /// Without permission this does nothing and asks nothing.
     public func start() {
-        guard store == nil, Self.isAllowed else { return }
+        guard store == nil, source != nil || Self.isAllowed else { return }
         let store = EKEventStore()
         self.store = store
         listen(.default, .EKEventStoreChanged, store)
@@ -68,11 +72,7 @@ import Shared
     private func read() {
         guard let store else { return }
         let now = Date()
-        let search = store.predicateForEvents(withStart: now - Self.grace, end: now + Self.horizon, calendars: nil)
-        let all = store.events(matching: search).filter { event in
-            !event.isAllDay && event.status != .canceled
-                && event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } != true
-        }.map { Appointment(title: $0.title ?? "", start: $0.startDate, link: Self.link($0)) }
+        let all = source?(now) ?? events(in: store, now: now)
         let plan = Self.plan(all, now: now)
         send(plan.show)
         timer?.invalidate()
@@ -82,6 +82,14 @@ import Shared
         timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    private func events(in store: EKEventStore, now: Date) -> [Appointment] {
+        let search = store.predicateForEvents(withStart: now - Self.grace, end: now + Self.horizon, calendars: nil)
+        return store.events(matching: search).filter { event in
+            !event.isAllDay && event.status != .canceled
+                && event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } != true
+        }.map { Appointment(title: $0.title ?? "", start: $0.startDate, link: Self.link($0)) }
     }
 
     /// What to show now, and when that may change. A new appointment replaces one that has begun.

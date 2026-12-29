@@ -66,18 +66,23 @@ public enum TouchFeedback: Sendable {
     private var trayItem: NSCustomTouchBarItem?
     private var slotKeeper: SlotKeeper?
     private var stripWatcher: StripWatcher?
-    private var strip: StripView?
+    private(set) var strip: StripView?
     private var presented: Bar?
     /// Up while macOS gives the usual place no room, see BarStage.
     private var cover: NSTouchBar?
-    private var isCovered = false
-    private var stage: BarStage?
-    private let coverStage = CoverStage()
+    private(set) var isCovered = false
+    private(set) var stage: BarStage?
+    let coverStage = CoverStage()
+    /// Project names have no place on a locked screen.
+    private var isLocked = false
+    private var levelWatcher: LevelWatcher?
+    /// Replaced in tests.
+    var asksForPassword = TouchBarPresenter.isAskingForPassword
 
     // Built when first needed, then reused.
     private var bars: [Bar: NSTouchBar] = [:]
     private var suggestionButtons: [PillButton] = []
-    private var homeView: HomeBarView?
+    private(set) var homeView: HomeBarView?
 
     public init() {}
 
@@ -109,6 +114,9 @@ public enum TouchFeedback: Sendable {
         }
         watcher.start()
         stripWatcher = watcher
+        let levels = LevelWatcher { [weak self] in self?.homeView?.levelsChanged() }
+        levels.start()
+        levelWatcher = levels
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(displaySleeps),
                            name: NSWorkspace.screensDidSleepNotification, object: nil)
@@ -122,9 +130,10 @@ public enum TouchFeedback: Sendable {
         coverStage.claude.onTouch = view.claude.onTouch
         NotificationCenter.default.addObserver(self, selector: #selector(windowResized),
                                                name: NSWindow.didResizeNotification, object: nil)
+        isLocked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         let session = DistributedNotificationCenter.default()
-        session.addObserver(self, selector: #selector(lockChanged), name: .init("com.apple.screenIsLocked"), object: nil)
-        session.addObserver(self, selector: #selector(lockChanged), name: .init("com.apple.screenIsUnlocked"), object: nil)
+        session.addObserver(self, selector: #selector(screenLocked), name: .init("com.apple.screenIsLocked"), object: nil)
+        session.addObserver(self, selector: #selector(screenUnlocked), name: .init("com.apple.screenIsUnlocked"), object: nil)
         if let companion { view.claude.content = companion }
         refresh()
     }
@@ -150,6 +159,8 @@ public enum TouchFeedback: Sendable {
         slotKeeper = nil
         stripWatcher?.stop()
         stripWatcher = nil
+        levelWatcher?.stop()
+        levelWatcher = nil
         let item = trayItem
         trayItem = nil
         refresh() // without a tray item no bar is wanted
@@ -245,6 +256,11 @@ public enum TouchFeedback: Sendable {
 
     // MARK: Time and weather
 
+    /// Whether a place for the weather has been chosen.
+    public var hasWeatherPlace = false {
+        didSet { homeView?.now.hasPlace = hasWeatherPlace }
+    }
+
     public func showForecast(_ new: Forecast?) {
         forecast = new
         homeView?.show(new)
@@ -314,13 +330,14 @@ public enum TouchFeedback: Sendable {
         checkRoom()
     }
 
-    @objc private func lockChanged() { checkRoom() }
+    @objc func screenLocked() { isLocked = true; checkRoom() }
+    @objc func screenUnlocked() { isLocked = false; checkRoom() }
 
     /// Control Center, Spotlight and the like leave our usual bar no room, and with it all keys would be
     /// gone. A bar over the whole width does stay, so ours moves there for as long as that lasts.
     private func checkRoom() {
         let width = stage?.window?.frame.width ?? 0
-        let squeezed = presented == .home && width < 1 && !Self.isLocked && !Self.isAskingForPassword
+        let squeezed = presented == .home && width < 1 && !isLocked && !asksForPassword()
         if squeezed, !isCovered { coverUp() } else if !squeezed, isCovered { uncover() }
     }
 
@@ -351,13 +368,8 @@ public enum TouchFeedback: Sendable {
         }
     }
 
-    /// Project names have no place on a locked screen.
-    private static var isLocked: Bool {
-        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
-    }
-
     /// There the Touch Bar belongs to macOS, which may show Touch ID or its own keys.
-    private static var isAskingForPassword: Bool {
+    private static func isAskingForPassword() -> Bool {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let askers: Set<String> = ["SecurityAgent", "coreautha", "coreauthd", "LocalAuthenticationRemoteService"]
         return windows.contains { askers.contains($0[kCGWindowOwnerName as String] as? String ?? "") }
@@ -499,6 +511,7 @@ public enum TouchFeedback: Sendable {
         view.show(forecast)
         view.now.show(battery)
         view.now.show(appointment)
+        view.now.hasPlace = hasWeatherPlace
         view.onAppointment = { [weak self] in self?.onAppointment?($0) }
         homeView = view
         let stage = BarStage(view)

@@ -24,18 +24,22 @@ public struct WeatherPlace: Equatable, Sendable {
             task = nil
             fetched = nil
             tried = nil
+            failures = 0
             onForecast?(nil)
             refreshIfOld()
         }
     }
 
     private static let freshFor: TimeInterval = 30 * 60
-    private static let retryAfter: TimeInterval = 5 * 60
+    /// Soon at first, since after waking up the network often takes a moment, then less often.
+    nonisolated static func retryAfter(failures: Int) -> TimeInterval { failures < 4 ? 50 : 5 * 60 }
     private static let goodFor: TimeInterval = 3 * 3600
 
     private var task: Task<Void, Never>?
     private var fetched: Date?
     private var tried: Date?
+    private var failures = 0
+    private let load: @Sendable (WeatherPlace) async throws -> Forecast
 
     /// No cookies, no cache on disk, no name of this app.
     private static let session: URLSession = {
@@ -46,25 +50,32 @@ public struct WeatherPlace: Equatable, Sendable {
         return URLSession(configuration: setup)
     }()
 
-    public init() {}
+    public convenience init() { self.init(load: { try await Self.load($0) }) }
+    init(load: @escaping @Sendable (WeatherPlace) async throws -> Forecast) { self.load = load }
 
     public func refreshIfOld(now: Date = Date()) {
         guard let place, task == nil else { return }
         if let fetched {
-            if now.timeIntervalSince(fetched) < Self.freshFor { return }
-            if now.timeIntervalSince(fetched) > Self.goodFor {
+            // The clock may have been set back.
+            let age = abs(now.timeIntervalSince(fetched))
+            if age < Self.freshFor { return }
+            if age > Self.goodFor {
                 self.fetched = nil
                 onForecast?(nil)
             }
         }
-        if let tried, now.timeIntervalSince(tried) < Self.retryAfter { return }
+        if let tried, abs(now.timeIntervalSince(tried)) < Self.retryAfter(failures: failures) { return }
         tried = now
-        task = Task { [weak self] in
-            let forecast = try? await Self.load(place)
+        task = Task { [weak self, load] in
+            let forecast = try? await load(place)
             guard let self, !Task.isCancelled else { return }
             self.task = nil
-            guard let forecast else { return }
-            self.fetched = Date()
+            guard let forecast else {
+                self.failures += 1
+                return
+            }
+            self.failures = 0
+            self.fetched = now
             self.tried = nil
             self.onForecast?(forecast)
         }

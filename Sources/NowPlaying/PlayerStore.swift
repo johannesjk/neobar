@@ -91,7 +91,7 @@ struct PlayerStore {
     }
 
     mutating func setElapsed(_ elapsed: Double?, at date: Date, for bundleID: String) {
-        guard let elapsed else { return }
+        guard let elapsed, elapsed.isFinite, elapsed >= 0 else { return }
         entries[bundleID]?.info.elapsed = elapsed
         entries[bundleID]?.info.timestamp = date
     }

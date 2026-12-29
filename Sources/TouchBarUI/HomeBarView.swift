@@ -592,6 +592,17 @@ final class HomeBarView: NSView {
         }
     }
 
+    /// Another output or display is there, or one is gone.
+    func levelsChanged() {
+        if let level = openLevel, level.value == nil {
+            dropTouches()
+            closeSlider()
+        } else if let level = openLevel, held.isEmpty {
+            sliders[level]?.refresh()
+        }
+        refreshLevels()
+    }
+
     private func drawLevels() {
         for (key, level) in [(brightness, SystemLevel.brightness), (volume, .volume)] {
             let value = level == .volume && SystemLevel.isMuted ? 0 : level.value ?? 0

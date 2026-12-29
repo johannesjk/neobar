@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         weather.onForecast = { [weak self] in self?.presenter.showForecast($0) }
         presenter.onWeatherSeen = { [weak self] in self?.weather.refreshIfOld() }
         weather.place = weatherPlace
+        presenter.hasWeatherPlace = weather.place != nil
         battery.onLow = { [weak self] in self?.presenter.showBattery($0) }
         battery.start()
         agenda.onNext = { [weak self] in self?.presenter.showAppointment($0) }
@@ -252,6 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !name.isEmpty else {
             weatherPlace = nil
             weather.place = nil
+            presenter.hasWeatherPlace = false
             return
         }
         Task { [weak self] in
@@ -266,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             self.weatherPlace = found
             self.weather.place = found
+            self.presenter.hasWeatherPlace = true
         }
     }
 

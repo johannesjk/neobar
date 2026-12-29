@@ -20,7 +20,7 @@ let package = Package(
         .executableTarget(name: "NeoBar",
                           dependencies: ["Shared", "SuggestionEngine", "TextMonitor", "NowPlaying", "ClaudeStatus", "ClaudeCompanion", "ClaudeActions", "Haptics", "TouchBarUI", "Weather", "Agenda"]),
         .testTarget(name: "SuggestionEngineTests", dependencies: ["SuggestionEngine"]),
-        .testTarget(name: "TouchBarUITests", dependencies: ["TouchBarUI", "Agenda", "Shared"]),
+        .testTarget(name: "TouchBarUITests", dependencies: ["TouchBarUI", "TouchBarBridge", "Agenda", "Weather", "NowPlaying", "Shared"]),
     ],
     swiftLanguageModes: [.v5]
 )
