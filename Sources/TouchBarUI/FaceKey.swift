@@ -56,7 +56,10 @@ final class FaceKey: NSView, FingerFollower, Footed {
 
     var colors: [CGColor] {
         get { ground.colors as? [CGColor] ?? [] }
-        set { withoutAnimation { ground.colors = newValue } }
+        set {
+            withoutAnimation { ground.colors = newValue }
+            needsLayout = true // Another theme may have another place for the picture.
+        }
     }
 
     func show(_ image: CGImage?) { withoutAnimation { picture.contents = image } }
@@ -67,6 +70,7 @@ final class FaceKey: NSView, FingerFollower, Footed {
             layer?.insertSublayer(new, below: light)
             foot = new
         }
+        if level == nil { needsLayout = true } // The picture makes room.
         level = new
         foot?.color = color.cgColor
         foot?.show(new)
