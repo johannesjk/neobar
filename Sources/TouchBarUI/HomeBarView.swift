@@ -887,7 +887,7 @@ final class HomeBarView: NSView {
         layoutSubtreeIfNeeded()
         let old = subviews.map(\.frame)
         isAway = away
-        if away { dropTouches() }
+        if away { dropTouches(); liquid.touch(nil) }
         needsLayout = true
         layoutSubtreeIfNeeded()
         guard animated, window != nil else {
