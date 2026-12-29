@@ -75,9 +75,10 @@ public enum TouchFeedback: Sendable {
     private var stripWatcher: StripWatcher?
     private(set) var strip: StripView?
     private var presented: Bar?
-    /// Up while macOS gives the usual place no room, see BarStage.
+    /// Lies over everything while our usual bar shows, see CoverStage.
     private var cover: NSTouchBar?
     private(set) var isCovered = false
+    private var waitsForPassword = false
     private(set) var stage: BarStage?
     let coverStage = CoverStage()
     /// Project names have no place on a locked screen.
@@ -130,10 +131,7 @@ public enum TouchFeedback: Sendable {
                            name: NSWorkspace.screensDidSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(displayWakes),
                            name: NSWorkspace.screensDidWakeNotification, object: nil)
-        coverStage.claude.onTap = { [weak self] in
-            // The front app's keys have no room now either, so the figure only leads back.
-            _ = self?.homeView?.goBack()
-        }
+        coverStage.claude.onTap = view.claude.onTap
         coverStage.claude.onLongPress = view.claude.onLongPress
         coverStage.claude.onTouch = view.claude.onTouch
         NotificationCenter.default.addObserver(self, selector: #selector(windowResized),
@@ -329,8 +327,9 @@ public enum TouchFeedback: Sendable {
             onToggleHome?()
             return
         }
-        if presented == .home, !bar.isVisible {
+        if presented == .home, !((isCovered ? cover : bar)?.isVisible ?? false) {
             // Something else took our place: the tap brings the bar back.
+            uncover()
             _ = TBBridge.dismiss(bar)
             presented = nil
             refresh()
@@ -346,29 +345,34 @@ public enum TouchFeedback: Sendable {
         refresh()
     }
 
-    // MARK: While a system surface has the keyboard
+    // MARK: The whole Touch Bar
 
     @objc private func windowResized(_ note: Notification) {
         guard let window = note.object as? NSWindow, window === stage?.window else { return }
-        checkRoom()
+        checkCover()
     }
 
-    @objc func screenLocked() { isLocked = true; checkRoom() }
-    @objc func screenUnlocked() { isLocked = false; checkRoom() }
+    @objc func screenLocked() { isLocked = true; checkCover() }
+    @objc func screenUnlocked() { isLocked = false; checkCover() }
 
-    /// Control Center, Spotlight and the like leave our usual bar no room, and with it all keys would be
-    /// gone. A bar over the whole width does stay, so ours moves there for as long as that lasts.
-    private func checkRoom() {
-        let width = stage?.window?.frame.width ?? 0
-        let squeezed = presented == .home && width < 1 && !isLocked && !asksForPassword()
-        if squeezed, !isCovered { coverUp() } else if !squeezed, isCovered { uncover() }
+    /// Our bar covers everything, except where the Touch Bar belongs to macOS. A password prompt takes the
+    /// room in the app region, below the cover, which is how we hear of it.
+    private func checkCover() {
+        let asks = presented == .home && asksForPassword()
+        let wantsCover = presented == .home && !isLocked && !asks
+        if wantsCover, !isCovered { coverUp() } else if !wantsCover, isCovered { uncover() }
+        guard asks, !waitsForPassword else { return }
+        waitsForPassword = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.waitsForPassword = false
+            self?.checkCover()
+        }
     }
 
     private func coverUp() {
         guard let homeView, let companion = strip?.claude.content else { return }
         let bar = cover ?? makeBar(coverStage, "whole")
         cover = bar
-        homeView.closeSlider(animated: false)
         coverStage.take(homeView)
         strip?.claude.content = NSView()
         coverStage.claude.content = companion
@@ -450,7 +454,10 @@ public enum TouchFeedback: Sendable {
             presented = nil
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }
         }
-        if presented == .home { enterHome() }
+        if presented == .home {
+            if !isCovered { checkCover() }
+            enterHome()
+        }
         updateLive()
     }
 

@@ -62,30 +62,22 @@ import TouchBarBridge
     /// What Control Center does to our usual bar.
     private func room(_ width: CGFloat) { presenter.stage?.window?.setContentSize(NSSize(width: width, height: 30)) }
 
-    /// The bar is complete in its usual place and the figure in the strip.
+    /// The bar is complete and covers everything, with the figure beside it.
     private func isHome() -> Bool {
-        guard let bar = presenter.homeView, let stage = presenter.stage else { return false }
-        return !presenter.isCovered && bar.superview === stage && bar.frame.width == 900 && bar.alphaValue == 1
-            && !bar.isAway && figure.isDescendant(of: presenter.strip!) && PretendTouchBar.windows.count == 1
+        guard let bar = presenter.homeView else { return false }
+        return presenter.isCovered && bar.superview === presenter.coverStage && bar.frame.width == 925 && bar.alphaValue == 1
+            && !bar.isAway && figure.isDescendant(of: presenter.coverStage.claude) && PretendTouchBar.windows.count == 2
     }
 
     @Test func controlCenterAndBack() async {
         await wait()
         #expect(isHome())
-        for _ in 0..<5 {
-            room(0)
-            #expect(presenter.isCovered)
-            #expect(presenter.homeView?.superview === presenter.coverStage)
-            #expect(figure.isDescendant(of: presenter.coverStage.claude))
-            room(900)
-            await wait()
-            #expect(isHome())
+        // Whatever macOS does to the region below, nothing is put up or taken down.
+        let window = presenter.coverStage.window
+        for width in [0, 900, 0, 900, 0] as [CGFloat] {
+            room(width)
+            #expect(isHome() && presenter.coverStage.window === window)
         }
-        // Closed and opened again before the cover had gone.
-        room(0); room(900); room(0)
-        await wait()
-        #expect(presenter.isCovered && PretendTouchBar.windows.count == 2)
-        room(900)
         await wait()
         #expect(isHome())
         presenter.uninstall()
@@ -117,6 +109,7 @@ import TouchBarBridge
         presenter.screenLocked()
         room(0)
         #expect(!presenter.isCovered)
+        #expect(figure.isDescendant(of: presenter.strip!))
         presenter.screenUnlocked()
         #expect(presenter.isCovered)
         presenter.screenLocked()
@@ -133,8 +126,10 @@ import TouchBarBridge
         presenter.asksForPassword = { true }
         room(0)
         #expect(!presenter.isCovered)
-        room(900)
-        await wait()
+        await wait(1.2)
+        #expect(!presenter.isCovered)
+        presenter.asksForPassword = { false }
+        await wait(1.2)
         #expect(isHome())
         presenter.uninstall()
     }

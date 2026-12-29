@@ -49,7 +49,7 @@ import Shared
         cover.take(bar)
         cover.layoutSubtreeIfNeeded()
         #expect(bar.superview === cover)
-        #expect(bar.frame == NSRect(x: 0, y: 0, width: 900, height: 30))
+        #expect(bar.frame == NSRect(x: 0, y: 0, width: 925, height: 30))
         #expect(cover.claude.frame == NSRect(x: 933, y: 0, width: 71, height: 30))
         cover.freeze()
         stage.take()
