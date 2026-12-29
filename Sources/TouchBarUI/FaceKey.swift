@@ -64,7 +64,7 @@ final class FaceKey: NSView, FingerFollower, Footed {
     func show(level new: Double, _ color: NSColor) {
         if foot == nil {
             let new = Foot(.key)
-            layer?.insertSublayer(new, below: light)
+            layer?.insertSublayer(new, below: picture)
             foot = new
         }
         level = new
@@ -74,6 +74,7 @@ final class FaceKey: NSView, FingerFollower, Footed {
     }
 
     private func placeFoot() {
+        withoutAnimation { layer?.masksToBounds = !Theme.isLight }
         guard let foot, !Theme.hasTiles else { foot?.arrange(); return }
         foot.place(Look.gauge(in: bounds))
         withoutAnimation { foot.isHidden = !Look.hasGauge(bounds) }

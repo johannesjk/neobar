@@ -25,9 +25,9 @@ extension NSView {
     }
 
     /// How much everything moves up to leave the foot free.
-    static var raise: CGFloat { Theme.isLine ? 2 : 0 }
+    static var raise: CGFloat { Theme.isLine ? 2 : Theme.isLight ? 1 : 0 }
     /// The lower one of two lines of text.
-    static var raiseLower: CGFloat { Theme.isLine ? 3 : 0 }
+    static var raiseLower: CGFloat { Theme.isLine ? 3 : Theme.isLight ? 2 : 0 }
 
     /// The ground of a button. Without tiles only a finger, or something that is switched on, shows.
     static func fill(_ color: NSColor) -> NSColor {
@@ -45,7 +45,10 @@ extension NSView {
 
     /// The colour of a state where there is no tile to carry it.
     static func color(_ activity: ClaudeActivity) -> NSColor {
-        switch activity {
+        if Theme.isLight {
+            return NSColor(cgColor: Foot.light(activity)) ?? .white
+        }
+        return switch activity {
         case .waitingForUser: Theme.isDots ? signal : amber
         case .failed: Theme.isDots ? signal : red
         case .finished: Theme.isDots ? NSColor(white: 0.8, alpha: 1) : green
@@ -54,17 +57,27 @@ extension NSView {
         }
     }
 
-    static func color(_ level: SystemLevel) -> NSColor { level == .brightness ? sun : blue }
+    static func color(_ level: SystemLevel) -> NSColor { level == .brightness ? Theme.isLight ? rgb(0xFFB347) : sun : Theme.isLight ? rgb(0x4B9BFF) : blue }
 
     static func color(_ sky: Sky, day: Bool) -> NSColor {
+        if Theme.isLight {
+            if sky.isWet { return rgb(0x3F6BFF) }
+            return !day ? rgb(0x7A5BFF) : [.clear, .fair].contains(sky) ? rgb(0x39B5FF) : rgb(0x7C93B8)
+        }
         if sky.isWet { return blue }
         return [.clear, .fair].contains(sky) ? day ? sun : violet : NSColor(white: 0.6, alpha: 1)
+    }
+
+    /// What a colour goes over into in the light theme.
+    static func next(_ color: NSColor, by turn: CGFloat = 0.03) -> NSColor {
+        guard let c = color.usingColorSpace(.sRGB) else { return color }
+        return NSColor(hue: (c.hueComponent + turn + 1).truncatingRemainder(dividingBy: 1), saturation: c.saturationComponent, brightness: c.brightnessComponent, alpha: c.alphaComponent)
     }
 
     /// The main colour of a cover, bright enough to glow.
     static func glow(_ cover: NSColor) -> NSColor {
         guard let c = cover.usingColorSpace(.sRGB), c.saturationComponent > 0.12 else { return rgb(0xE98BB8) }
-        return NSColor(hue: c.hueComponent, saturation: min(0.62, max(0.42, c.saturationComponent)), brightness: 0.95, alpha: 1)
+        return NSColor(hue: c.hueComponent, saturation: Theme.isLight ? max(0.6, c.saturationComponent) : min(0.62, max(0.42, c.saturationComponent)), brightness: Theme.isLight ? 1 : 0.95, alpha: 1)
     }
 
     /// A percentage as a picture.
@@ -87,7 +100,7 @@ extension NSView {
         CGPoint(x: key.midX - (gauge && Theme.isDots && hasGauge(key) ? 13 : 0), y: key.midY + raise)
     }
     static func gauge(in key: CGRect) -> CGRect {
-        Theme.isDots ? CGRect(x: key.midX + 9, y: key.minY, width: 21, height: key.height) : key.insetBy(dx: 7, dy: 0)
+        Theme.isDots ? CGRect(x: key.midX + 9, y: key.minY, width: 21, height: key.height) : Theme.isLight ? key : key.insetBy(dx: 7, dy: 0)
     }
     static func hasGauge(_ key: CGRect) -> Bool { !Theme.hasTiles && (key.width >= 66 || !Theme.isDots) }
 }
@@ -121,5 +134,5 @@ final class Label: NSTextField, Themed {
         themeChanged()
     }
 
-    func themeChanged() { font = Look.font(Theme.isLine ? open : size, weight, digits: digits) }
+    func themeChanged() { font = Look.font(Theme.hasFoot ? open : size, weight, digits: digits) }
 }

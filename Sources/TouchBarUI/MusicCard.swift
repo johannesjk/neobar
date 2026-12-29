@@ -52,9 +52,9 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     private var buttons: [PillButton] { extras + [playPause] }
 
     private static let buttonWidth: CGFloat = 46
-    static var wordsX: CGFloat { Theme.isLine ? 31 : 38 }
+    static var wordsX: CGFloat { Theme.isLight ? 34 : Theme.isLine ? 31 : 38 }
     /// The cover on a folded card.
-    static var coverPlace: CGRect { Theme.isLine ? CGRect(x: 0, y: 6, width: 23, height: 23) : CGRect(x: 0, y: 0, width: 30, height: 30) }
+    static var coverPlace: CGRect { Theme.hasFoot ? Theme.isLight ? CGRect(x: 4, y: 4.5, width: 22, height: 22) : CGRect(x: 0, y: 6, width: 23, height: 23) : CGRect(x: 0, y: 0, width: 30, height: 30) }
     /// On a folded card of this width.
     static func wordsWidth(_ width: CGFloat) -> CGFloat {
         max(0, width - buttonWidth - (width < 200 ? 2 : barsRoom) - wordsX)
@@ -65,6 +65,8 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     private var openWordsWidth: CGFloat { min(136, max(60, (bounds.width - 58 - 3 * Self.openButtonWidth) * 0.42).rounded()) }
     /// Beside an open slider there is no room for the bars.
     private var barsAlpha: Float { isOpen || bounds.width < 200 ? 0 : 1 }
+    /// The line moves up into the open card, the light stays.
+    private var footAlpha: Float { isOpen && Theme.isLine ? 0 : 1 }
     private static let barWidth: CGFloat = 3
     private static let danceTime: TimeInterval = 5
     private static let dot: CGFloat = 3
@@ -98,7 +100,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
             stage.addSublayer(bar)
         }
         stage.anchorPoint = .zero
-        foot.map { layer?.addSublayer($0) }
+        foot.map { layer?.insertSublayer($0, above: ground) }
         layer?.addSublayer(stage)
         themeChanged()
         setAccessibilityElement(true)
@@ -285,7 +287,9 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
             ground.contents = Theme.hasTiles ? style?.ground : nil
             let glow = Look.glow(style?.color ?? .gray).cgColor
             foot?.color = glow
-            foot?.opacity = isOpen ? 0 : 1
+            foot?.end = Look.next(Look.glow(style?.color ?? .gray), by: 0.1).cgColor
+            foot?.opacity = footAlpha
+            layer?.masksToBounds = !Theme.isLight
             foot?.arrange()
             line.tint = glow
             stage.mask = isDots ? Dots.mask() : nil
@@ -313,7 +317,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     override func layout() {
         super.layout()
         artwork.frame = Self.coverPlace
-        foot?.place(CGRect(x: 0, y: 0, width: max(0, bounds.width - 8), height: 30))
+        foot?.place(CGRect(x: 0, y: 0, width: max(0, bounds.width - (Theme.isLight ? 0 : 8)), height: 30))
         let button = isOpen ? Self.openButtonWidth : Self.buttonWidth
         func slot(_ fromRight: Int) -> NSRect {
             NSRect(x: bounds.width - CGFloat(fromRight) * button, y: 0, width: button, height: 30)
@@ -372,7 +376,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
                 extras.forEach { $0.alphaValue = open ? 1 : 0 }
                 line.alphaValue = open ? 1 : 0
                 stage.opacity = barsAlpha
-                foot?.opacity = open ? 0 : 1
+                foot?.opacity = footAlpha
             }
             updateWave()
             return
@@ -383,7 +387,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
         updateWave()
         Motion.fade(line, to: open ? 1 : 0, open ? 0.3 : 0.1, delay: open ? 0.12 : 0)
         Motion.glide(stage, "opacity", to: CGFloat(barsAlpha), .ease(open ? 0.1 : 0.2), delay: open ? 0 : 0.12)
-        foot.map { Motion.glide($0, "opacity", to: open ? 0 : 1, .ease(open ? 0.12 : 0.25), delay: open ? 0 : 0.1) }
+        foot.map { Motion.glide($0, "opacity", to: CGFloat(footAlpha), .ease(open ? 0.12 : 0.25), delay: open ? 0 : 0.1) }
         guard !Motion.isReduced else { return }
         let edge: Motion.Pace = open == wasOpen ? LevelSlider.pace(opens: new.width < old.width)
             : open ? .spring(stiffness: 210, damping: 25) : .spring(stiffness: 150, damping: 20.5)

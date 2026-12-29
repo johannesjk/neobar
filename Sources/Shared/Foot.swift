@@ -1,14 +1,17 @@
 import QuartzCore
 
 /// What stands in for a tile in the themes without them: it belongs to one element, lies at its foot and tells its
-/// state or its level. Thin and glowing in the line theme, a field of lamps in the dots theme.
+/// state or its level. Thin and glowing in the line theme, a field of lamps in
+/// the dots theme, and in the light theme a glow that reaches a little beyond the element, into that of the next.
 /// It is made of pictures that stretch, so a change of width or level draws nothing anew.
 public final class Foot: CALayer {
     public enum Kind { case element, key, slider }
 
     public private(set) var part: CGFloat = 1
-    public var color = CGColor(gray: 1, alpha: 1) { didSet { if color != oldValue { arrange() } } }
-    /// Several colours side by side in place of one line, only in the line theme.
+    public var color = CGColor(gray: 1, alpha: 1) { didSet { if color != oldValue { turn(); arrange() } } }
+    /// In the light theme it goes over into this one on the way to the right.
+    public var end: CGColor? { didSet { if end != oldValue { arrange() } } }
+    /// Several colours side by side in place of one.
     public var segments: [CGColor]? { didSet { if segments != oldValue { arrange() } } }
     private let kind: Kind
     private let track = CALayer(), lit = CALayer(), grip = CALayer()
@@ -54,7 +57,11 @@ public final class Foot: CALayer {
 
     /// How far the parts are from where they were with another width and level.
     public func offsets(width: CGFloat, part old: CGFloat) -> [(layer: CALayer, path: String, by: CGFloat)] {
-        guard Theme.isLine else { return [(lit, "bounds.size.width", reach(width, old) - reach(bounds.width, part))] }
+        if Theme.isLight, kind != .slider {
+            let old = Self.spill(width), new = Self.spill(bounds.width)
+            return [(lit, "bounds.size.width", width + 2 * old - bounds.width - 2 * new), (lit, "position.x", new - old)]
+        }
+        guard Theme.hasFoot else { return [(lit, "bounds.size.width", reach(width, old) - reach(bounds.width, part))] }
         let by = reach(width, old) - reach(bounds.width, part)
         return [(track, "bounds.size.width", width - bounds.width), (lit, "bounds.size.width", by), (grip, "position.x", by)]
     }
@@ -81,6 +88,8 @@ public final class Foot: CALayer {
             [track, grip].forEach { $0.isHidden = true }
             lit.isHidden = false
             lit.contents = nil
+            lit.opacity = 1
+            lit.contentsCenter = CGRect(x: 0, y: 0, width: 1, height: 1)
             lit.backgroundColor = .white
             lit.position = .zero
             lit.bounds = CGRect(x: 0, y: 0, width: reach, height: bounds.height)
@@ -97,6 +106,10 @@ public final class Foot: CALayer {
         backgroundColor = nil
         mask = nil
         lit.backgroundColor = nil
+        lit.opacity = 1
+        grip.contents = nil
+        grip.backgroundColor = .white
+        if Theme.isLight { return shine(reach) }
         let thickness: CGFloat = kind == .slider ? 3 : 2, blur = Self.blur
         if isNew { contents = segments.flatMap { Self.row($0, bounds.size) }; contentsScale = 2 }
         track.isHidden = segments != nil
@@ -113,6 +126,122 @@ public final class Foot: CALayer {
         grip.bounds = CGRect(x: 0, y: 0, width: 4, height: 15)
         grip.cornerRadius = 2
         grip.position = CGPoint(x: min(max(0, reach - 2), bounds.width - 4), y: 0)
+    }
+
+    // MARK: Light
+
+    /// The colour of a state.
+    public static func light(_ activity: ClaudeActivity) -> CGColor {
+        switch activity {
+        case .waitingForUser: CGColor(srgbRed: 1, green: 0.48, blue: 0.24, alpha: 1)
+        case .failed: CGColor(srgbRed: 1, green: 0.24, blue: 0.31, alpha: 1)
+        case .finished: CGColor(srgbRed: 0.15, green: 0.79, blue: 0.63, alpha: 1)
+        case .thinking, .usingTool: CGColor(srgbRed: 0.44, green: 0.49, blue: 1, alpha: 1)
+        case .sleeping: CGColor(srgbRed: 0.35, green: 0.35, blue: 0.35, alpha: 1)
+        }
+    }
+
+    /// How far the glow reaches beyond its element.
+    private static func spill(_ width: CGFloat) -> CGFloat { min(30, width * 0.35) }
+
+    private func turn() {
+        guard Theme.isLight, !isHidden else { return }
+        let fade = CATransition()
+        fade.duration = 0.35
+        lit.add(fade, forKey: "colour")
+    }
+
+    private func shine(_ reach: CGFloat) {
+        contents = nil
+        lit.isHidden = false
+        lit.contentsCenter = CGRect(x: 0, y: 0, width: 1, height: 1)
+        track.isHidden = kind != .slider
+        grip.isHidden = kind != .slider
+        guard kind == .slider else {
+            let spill = Self.spill(bounds.width)
+            lit.contents = Self.glow(segments ?? [color, end ?? color])
+            lit.position = CGPoint(x: -spill, y: 0)
+            lit.bounds = CGRect(x: 0, y: 0, width: bounds.width + 2 * spill, height: 30)
+            lit.opacity = kind == .key ? Float(0.45 + 0.5 * part) : 1
+            return
+        }
+        // It grows brighter up to the level and ends there.
+        track.position = .zero
+        track.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: 1.5)
+        track.cornerRadius = 0.75
+        lit.contents = Self.glow([color], .ramp)
+        lit.position = .zero
+        lit.bounds = CGRect(x: 0, y: 0, width: reach, height: 30)
+        grip.contents = Self.edge(color)
+        grip.backgroundColor = nil
+        grip.cornerRadius = 0
+        grip.bounds = CGRect(x: 0, y: 0, width: 48, height: 30)
+        grip.position = CGPoint(x: reach - 10, y: 0)
+    }
+
+    private static func smooth(_ x: Double) -> Double { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
+
+    private enum Profile: String { case bell, ramp, end }
+
+    /// Light over a horizon: a bright rim at the foot, a glow above it and darkness at the top.
+    /// 128 x 30 points, to be stretched to any width.
+    private static func glow(_ colors: [CGColor], _ profile: Profile = .bell) -> CGImage? {
+        let key = "\(profile) \(colors.map { $0.components ?? [] })"
+        if let image = known[key] { return image }
+        if known.count > 40 { known = [:] }
+        let width = 128, height = 60
+        let linear = colors.map { color -> [Double] in
+            let parts = (color.components ?? [1, 1, 1, 1]).map(Double.init), rgb = parts.count < 3 ? [parts[0], parts[0], parts[0]] : Array(parts[0..<3])
+            return rgb.map { pow($0, 2.2) * Double(color.alpha) }
+        }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for i in 0..<width {
+            let x = (Double(i) + 0.5) / Double(width), d = abs(2 * x - 1)
+            let strength = switch profile {
+            // Seen by the eye these run out evenly, so no edge shows where the picture ends.
+            case .bell: pow(smooth((1 - d) / 0.62), 2.2)
+            case .ramp: (0.3 + 0.7 * exp((x - 1) * 2.4)) * pow(smooth(x / 0.2), 2.2)
+            case .end: pow(exp(-x * 2) * smooth(1 - x), 2.2)
+            }
+            let place = max(0, min(1, (x - 0.12) / 0.76)) * Double(linear.count - 1), left = min(linear.count - 1, Int(place))
+            let right = min(linear.count - 1, left + 1), part = place - Double(left)
+            for j in 0..<height {
+                let y = (Double(height - 1 - j) + 0.5) / 2
+                let light = 0.8 * exp(-pow(y / 11, 1.55)) + 1.4 * exp(-pow(y / 1.6, 2))
+                var most: UInt8 = 0
+                for k in 0..<3 {
+                    let value = (linear[left][k] * (1 - part) + linear[right][k] * part) * strength * light * 1.5
+                    let shown = UInt8(255 * pow(1 - exp(-value), 1 / 2.2))
+                    pixels[(j * width + i) * 4 + k] = shown
+                    most = max(most, shown)
+                }
+                // It adds to what lies below instead of covering it.
+                pixels[(j * width + i) * 4 + 3] = most
+            }
+        }
+        let image = pixels.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        known[key] = image
+        return image
+    }
+
+    /// The level: a white bar 10 points from the left, and beyond it the light ends.
+    private static func edge(_ color: CGColor) -> CGImage? {
+        let key = "edge \(color.components ?? [])"
+        if let image = known[key] { return image }
+        let image = Dots.picture(CGSize(width: 48, height: 30)) { c in
+            if let fall = glow([color], .end) { c.draw(fall, in: CGRect(x: 10, y: 0, width: 38, height: 30)) }
+            stroke(c, CGRect(x: 8.5, y: 3, width: 3, height: 24), .white)
+        }
+        known[key] = image
+        return image
+    }
+
+    /// For pictures that hold several elements.
+    public static func glow(_ c: CGContext, _ rect: CGRect, _ color: CGColor) {
+        if let image = glow([color]) { c.draw(image, in: rect) }
     }
 
     nonisolated(unsafe) private static var known: [String: CGImage] = [:]

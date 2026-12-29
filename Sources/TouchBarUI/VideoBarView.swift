@@ -6,7 +6,7 @@ import Shared
 /// it ends, ten seconds back and on, subtitles and speed. Under a finger the picture shows that place.
 /// In full screen the ground is black and it stays. Nothing in here moves by itself.
 /// Folded it lies exactly over the music card and looks like it, so opening and closing are one movement.
-final class VideoBarView: NSView, Themed {
+final class VideoBarView: NSView, Themed, Footed {
     var onTouch: (() -> Void)?
     /// The finger passed a step on the line; a new chapter counts as a touch.
     var onTick: (() -> Void)?
@@ -26,6 +26,9 @@ final class VideoBarView: NSView, Themed {
     private var extras: [NSView] { [line, left, end, back, forward, captions, speed] }
 
     /// The card's own ground, seen while folded, so that the two can swap unnoticed.
+    /// Behind everything in the light theme.
+    private let light = Foot(.element)
+    var foot: Foot? { Theme.isLight ? light : nil }
     private let cardGround = CALayer(), cover = CALayer(), mirrored = CALayer()
     private let picture = CALayer()
     private let title = VideoBarView.label(13, .semibold, 1, open: 14.5), detail = VideoBarView.label(11, .regular, 0.74, open: 10.5)
@@ -72,6 +75,8 @@ final class VideoBarView: NSView, Themed {
         mirrored.transform = CATransform3DMakeScale(-1, 1, 1)
         cardGround.addSublayer(mirrored)
         layer?.addSublayer(cardGround)
+        light.isHidden = !Theme.isLight
+        layer?.addSublayer(light)
         picture.contentsGravity = .resizeAspectFill
         picture.masksToBounds = true
         picture.roundCorners(7)
@@ -155,7 +160,7 @@ final class VideoBarView: NSView, Themed {
             picture.contents = isDots ? image.flatMap { Dots.coarse($0, CGSize(width: 54, height: 30)) } : image
             picture.magnificationFilter = isDots ? .nearest : .linear
             picture.mask = isDots ? Dots.mask() : nil
-            picture.cornerRadius = isDots ? 0 : Theme.isLine ? 4 : 7
+            picture.cornerRadius = isDots ? 0 : Theme.hasFoot ? 4 : 7
             picture.backgroundColor = image == nil ? NSColor.pill.cgColor : nil
         }
         guard fades, window != nil, !Motion.isReduced else { return }
@@ -168,11 +173,17 @@ final class VideoBarView: NSView, Themed {
     private func paint() {
         withoutAnimation {
             layer?.cornerRadius = Look.radius(10)
+            layer?.masksToBounds = !Theme.isLight
+            light.color = Look.glow(color).cgColor
+            light.end = Look.next(Look.glow(color), by: 0.1).cgColor
+            light.arrange()
+            light.isHidden = !Theme.isLight
             for layer in [cover, mirrored] { layer.contents = Theme.hasTiles ? cardPicture : nil }
             cardGround.backgroundColor = Theme.hasTiles ? color.cgColor : .black
         }
         let ground = info?.video?.isFullscreen == true || !Theme.hasTiles ? NSColor.black : color.blended(withFraction: 0.45, of: .black) ?? color
-        withoutAnimation { layer?.backgroundColor = ground.cgColor }
+        // Black would cut off the light of the key beside it.
+        withoutAnimation { layer?.backgroundColor = Theme.isLight ? nil : ground.cgColor }
     }
 
     /// Shows at once what a tap will bring; if the player does not follow, its own word counts again.
@@ -443,6 +454,7 @@ final class VideoBarView: NSView, Themed {
 
     override func layout() {
         super.layout()
+        foot?.place(bounds)
         let height = bounds.height
         if isOpen { openWidth = bounds.width }
         withoutAnimation { picture.frame = isOpen ? CGRect(origin: .zero, size: Self.pictureSize) : MusicCard.coverPlace }

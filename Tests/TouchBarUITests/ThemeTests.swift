@@ -33,14 +33,18 @@ import Shared
         #expect(all() == playful)
     }
 
-    @Test func statesDifferInThePlainTheme() {
+    @Test func statesDifferInEveryNewTheme() {
         defer { Theme.current = .playful }
-        Theme.current = .plain
-        #expect(Set(ClaudeActivity.allCases.map { Self.pixels(ClaudeCompanion.image(.rest($0), form: .main)) }).count == ClaudeActivity.allCases.count)
-        // Each movement ends in the still it is followed by.
-        for activity in ClaudeActivity.allCases where activity != .sleeping {
-            let last = ClaudeCompanion.frames(Pose.keys(from: .rest(.sleeping), into: activity), form: .main).last
-            #expect(Self.pixels(last) == Self.pixels(ClaudeCompanion.image(.rest(activity), form: .main)))
+        for theme in Theme.allCases where theme != .playful {
+            Theme.current = theme
+            let kinds = Set(ClaudeActivity.allCases.map { Self.pixels(ClaudeCompanion.image(.rest($0), form: .main)) }).count
+            // Beyond the plain theme thinking and working may look the same.
+            #expect(kinds >= ClaudeActivity.allCases.count - (theme == .plain ? 0 : 1), "\(theme)")
+            // Each movement ends in the still it is followed by.
+            for activity in ClaudeActivity.allCases where activity != .sleeping {
+                let last = ClaudeCompanion.frames(Pose.keys(from: .rest(.sleeping), into: activity), form: .main).last
+                #expect(Self.pixels(last) == Self.pixels(ClaudeCompanion.image(.rest(activity), form: .main)), "\(theme)")
+            }
         }
     }
 

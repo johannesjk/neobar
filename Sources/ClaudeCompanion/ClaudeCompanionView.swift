@@ -211,12 +211,12 @@ import Shared
         let now = Date(), form = companionView.form
         let face = UsageFace(usage, form: form, now: now, staleAfter: staleAfter)
         let text = Text(face: face, tag: notice.map(NoticeTag.init), activity: notice?.activity)
+        companionView.showFoot(text.face, notice?.activity ?? activity)
         if text != shownText {
             shownText = text
             companionView.noticed = text.tag != nil
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            companionView.showFoot(text.face)
             companionView.usage.contents = Self.image(text.face, form: form, tag: text.tag, activity: text.activity)
             CATransaction.commit()
         }
@@ -327,12 +327,22 @@ import Shared
         CATransaction.setDisableActions(true)
         figure.frame = CGRect(origin: origin, size: PotFigure.size)
         usage.frame = CGRect(origin: CGPoint(x: origin.x + form.textX(noticed: noticed), y: origin.y), size: form.textSize(noticed: noticed))
-        foot.place(CGRect(x: origin.x + 1, y: 0, width: form.width - 1, height: bounds.height))
+        // The light runs out over the end of the bar.
+        foot.place(CGRect(x: origin.x + (Theme.isLight ? 20 : 1), y: 0, width: form.width - 1, height: bounds.height))
         foot.isHidden = foot.isHidden || form != .main
         CATransaction.commit()
     }
 
-    func showFoot(_ face: UsageFace) {
+    func showFoot(_ face: UsageFace, _ activity: ClaudeActivity) {
+        if Theme.isLight {
+            foot.color = switch activity {
+            case .waitingForUser, .finished, .failed: Foot.light(activity)
+            case .sleeping: ClaudeMark.clay.copy(alpha: 0.35)!
+            case .thinking, .usingTool: ClaudeMark.clay
+            }
+            foot.opacity = 1
+            return placeLayers()
+        }
         foot.color = switch face.level {
         case .calm: ClaudeMark.clay
         case .warm: Ink.amber
