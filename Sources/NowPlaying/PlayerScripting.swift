@@ -45,6 +45,19 @@ enum PlayerScripting {
         }
     }
 
+    static func seek(to position: Double, pid: pid_t, completion: @escaping @MainActor (AutomationStatus) -> Void) {
+        queue.async {
+            let status = status(pid: pid, prompt: false)
+            if status == .granted {
+                let event = event("core", "setd", pid: pid)
+                event.setParam(property("pPos"), forKeyword: keyDirectObject)
+                event.setParam(NSAppleEventDescriptor(double: position), forKeyword: code("data"))
+                _ = reply(to: event)
+            }
+            DispatchQueue.main.async { completion(status) }
+        }
+    }
+
     /// nil without permission, without a current track, or if the player does not answer.
     static func snapshot(_ player: Player, pid: pid_t,
                          completion: @escaping @MainActor (Snapshot?) -> Void) {

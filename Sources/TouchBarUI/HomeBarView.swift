@@ -3,8 +3,8 @@ import QuartzCore
 import Shared
 
 /// Our own bar beside the figure. At the right end the large keys, then music, and in the remaining
-/// space the running chats or, in the Claude app, its actions. A slider or the music opens over all of it,
-/// always with the same way back at the left end.
+/// space the projects Claude works on or, when nothing runs, the limits. A slider or the music opens over all
+/// of it, always with the same way back at the left end.
 final class HomeBarView: NSView {
     private static let gap: CGFloat = 8
     private static let keyWidth: CGFloat = 74
@@ -16,7 +16,9 @@ final class HomeBarView: NSView {
 
     let card = MusicCard()
     let sessions = SessionsBarView()
-    let claude = ClaudeBarView()
+    /// The limits, while no project is at work.
+    private let usage = PillButton(color: .pill)
+    private let meters = UsageMetersView()
     /// All chats over the whole bar, and the way into the Claude app.
     let overview = SessionsBarView(limit: 6)
     var onTouch: (() -> Void)?
@@ -36,6 +38,8 @@ final class HomeBarView: NSView {
                               label: "Claude öffnen")
     private let noChats = NSTextField(labelWithString: "Gerade läuft kein Chat auf diesem Mac")
     private(set) var isOverviewOpen = false
+    /// The project whose chats the overview shows; nil for all.
+    private var overviewProject: String?
     var onSession: ((String) -> Void)?
     var onApp: (() -> Void)?
     var onOverviewClosed: (() -> Void)?
@@ -44,16 +48,18 @@ final class HomeBarView: NSView {
     private var closing: Timer?
     private var chips: [ClaudeSessionChip] = []
     private var chipIDs: Set<String> = []
+    private var waitingIDs: Set<String> = []
     private var hasMusic = false
-    private var inClaude = false
+    private var showsUsage = false
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 30))
         panel.wantsLayer = true
         panel.addSubview(slider)
         panel.isHidden = true
-        [sessions, claude, card, brightness, volume, camera, panel, overview, noChats, app, back].forEach(addSubview)
-        [sessions, claude, overview, noChats].forEach { $0.wantsLayer = true }
+        [sessions, usage, card, brightness, volume, camera, panel, overview, noChats, app, back].forEach(addSubview)
+        wantsLayer = true
+        [sessions, usage, overview, noChats].forEach { $0.wantsLayer = true }
         fillWidth(self)
 
         let touched: () -> Void = { [weak self] in
@@ -66,8 +72,12 @@ final class HomeBarView: NSView {
         back.onTap = { [weak self] in self?.goBack() }
         for key in [brightness, volume, camera, back, app] { key.onTouch = touched }
         card.onTouch = touched
+        card.onTick = { [weak self] in self?.onTick?() }
         sessions.onTouch = touched
-        claude.onTouch = touched
+        usage.onTouch = touched
+        usage.addSubview(meters)
+        usage.setAccessibilityLabel("Claude-Limits, alle Chats zeigen")
+        usage.isHidden = true
         overview.onTouch = touched
         app.show(symbolBitmap("sparkle", size: 19, weight: .bold, colors: [.white]).flatMap(Self.centered))
         app.takesTouches = false
@@ -80,13 +90,19 @@ final class HomeBarView: NSView {
         [overview, app, noChats].forEach { $0.alphaValue = 0 }
         overview.isHidden = true
         noChats.isHidden = true
-        sessions.onSession = { [weak self] id in self?.onSession?(id) }
+        sessions.isForProjects = true
+        // A project with one chat leads straight there, one with several shows them.
+        sessions.onSession = { [weak self] key in
+            guard let self else { return }
+            let chats = self.chips.filter { SessionLook.key($0) == key }
+            if chats.count == 1 { self.onSession?(chats[0].id) } else { self.showOverview(true, project: key) }
+        }
         overview.onSession = { [weak self] id in
             self?.showOverview(false)
             self?.onSession?(id)
         }
         sessions.onMore = { [weak self] in self?.showOverview(true) }
-        claude.onChats = { [weak self] in self?.showOverview(true) }
+        usage.onPress = { [weak self] in self?.showOverview(true) }
         slider.onTouch = touched
         slider.onTick = { [weak self] in self?.onTick?() }
         slider.onUse = { [weak self] down in
@@ -104,7 +120,6 @@ final class HomeBarView: NSView {
             self?.onScreenshot?()
         }
         card.isHidden = true
-        claude.isHidden = true
         refreshLevels()
     }
 
@@ -115,25 +130,26 @@ final class HomeBarView: NSView {
     // MARK: Content
 
     func show(chips: [ClaudeSessionChip]) {
-        // Chips keep their places while the same chats run.
-        let ids = Set(chips.map(\.id))
-        if ids == chipIDs { sessions.update(chips) } else { sessions.arrange(chips) }
+        // Chips keep their places while the same projects run.
+        let projects = SessionLook.projects(chips), ids = Set(projects.map(\.id))
+        let waiting = Set(projects.filter { $0.session.activity == .waitingForUser }.map(\.id))
+        if ids == chipIDs, waiting == waitingIDs { sessions.update(projects) }
+        else if chipIDs.isEmpty || sessions.isHidden { sessions.arrange(projects) }
+        else { sessions.rearrange(projects) }
+        waitingIDs = waiting
         chipIDs = ids
         if isOverviewOpen {
-            if self.chips.isEmpty { overview.arrange(chips) } else { overview.update(chips) }
-            noChats.isHidden = !chips.isEmpty
+            let old = inOverview
+            self.chips = chips
+            if old.isEmpty { overview.arrange(inOverview) } else { overview.update(inOverview) }
+            noChats.isHidden = !inOverview.isEmpty
         }
         self.chips = chips
-        // Drawn only where it can be seen.
-        if inClaude { claude.show(chips) }
         chooseContent()
     }
 
-    func show(actions: [ClaudeAction], usage: ClaudeUsage?) {
-        claude.show(actions)
-        claude.show(usage)
-        if !inClaude, !actions.isEmpty { claude.show(chips) }
-        inClaude = !actions.isEmpty
+    func show(_ new: ClaudeUsage?) {
+        _ = meters.show(new)
         chooseContent()
     }
 
@@ -148,10 +164,22 @@ final class HomeBarView: NSView {
 
     private func chooseContent() {
         card.isHidden = !hasMusic
-        let fits = contentWidth >= Self.leastContent
-        claude.isHidden = !inClaude || !fits
-        sessions.isHidden = inClaude || chipIDs.isEmpty || !fits
+        let idle = chips.allSatisfy { $0.session.activity == .sleeping }
+        let turns = showsUsage != (idle && meters.count > 0)
+        showsUsage = idle && meters.count > 0
+        placeContent()
+        // The other content comes in softly.
+        let new = showsUsage ? usage : sessions
+        if turns, window != nil, !new.isHidden, new.alphaValue == 1, !isAway {
+            new.layer.map { Motion.follow($0, "opacity", by: -1, .ease(0.3)) }
+        }
         needsLayout = true
+    }
+
+    private func placeContent() {
+        let fits = contentWidth >= Self.leastContent
+        usage.isHidden = !showsUsage || !fits
+        sessions.isHidden = showsUsage || chipIDs.isEmpty || !fits
     }
 
     private var keysX: CGFloat { bounds.width - 3 * Self.keyWidth - 2 * Self.gap }
@@ -176,10 +204,12 @@ final class HomeBarView: NSView {
         card.frame = cardFrame
         let content = NSRect(x: 0, y: 0, width: max(0, contentWidth), height: height)
         sessions.frame = content
-        claude.frame = content
-        let fits = content.width >= Self.leastContent
-        claude.isHidden = !inClaude || !fits
-        sessions.isHidden = inClaude || chipIDs.isEmpty || !fits
+        let padding: CGFloat = 12
+        meters.visible = (0...meters.count).last { UsageMetersView.width($0) + 2 * padding <= content.width } ?? 0
+        let wide = UsageMetersView.width(meters.visible)
+        usage.frame = NSRect(x: 0, y: 0, width: wide + 2 * padding, height: height)
+        meters.frame = NSRect(x: padding, y: 0, width: wide, height: height)
+        placeContent()
 
         panel.frame = bounds
         let left = Self.backWidth + Self.gap
@@ -189,6 +219,10 @@ final class HomeBarView: NSView {
         let line = noChats.intrinsicContentSize
         noChats.frame = NSRect(x: left + 8, y: ((height - line.height) / 2).rounded(), width: line.width + 4, height: line.height)
         back.frame = NSRect(x: 0, y: 0, width: Self.backWidth, height: height)
+        if isAway {
+            // Everything gathers towards the figure, which is to the right.
+            for view in subviews { view.frame.origin.x += (bounds.width - view.frame.midX) * 0.4 }
+        }
     }
 
     // MARK: The large music display
@@ -199,13 +233,13 @@ final class HomeBarView: NSView {
         guard open != card.isOpen, hasMusic || !open else { return }
         closePanel(animated: false)
         if open { showOverview(false, animated: false) }
-        let chats = [sessions, claude].filter { !$0.isHidden }
+        let chats = [sessions, usage].filter { !$0.isHidden }
         layoutSubtreeIfNeeded()
         card.stretch(to: cardFrame(open: open), open: open, animated: animated)
         needsLayout = true
         showBack(open || isOverviewOpen, animated: animated)
         restLater()
-        for view in [sessions, claude] {
+        for view in [sessions, usage] {
             guard !isOverviewOpen else { break }
             guard animated, window != nil, chats.contains(view) else {
                 withoutAnimation { view.alphaValue = open ? 0 : 1 }
@@ -226,8 +260,8 @@ final class HomeBarView: NSView {
         let timer = Timer(timeInterval: Self.restTime, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                // Not under an open slider: that one closes first.
-                if self.panel.isOpen { self.restLater() } else { self.goBack() }
+                // Not under a finger or an open slider: that one closes first.
+                if self.panel.isOpen || self.card.isHeld { self.restLater() } else { self.goBack() }
             }
         }
         timer.tolerance = 1
@@ -237,11 +271,29 @@ final class HomeBarView: NSView {
 
     // MARK: All chats
 
-    func showOverview(_ open: Bool, animated: Bool = true) {
-        guard open != isOverviewOpen else { return }
+    private var inOverview: [ClaudeSessionChip] {
+        guard let overviewProject else { return chips }
+        return chips.filter { SessionLook.key($0) == overviewProject }
+    }
+
+    func showOverview(_ open: Bool, project: String? = nil, animated: Bool = true) {
+        guard open != isOverviewOpen else {
+            // From one project's chats to all of them.
+            if open, project != overviewProject {
+                overviewProject = project
+                overview.arrange(inOverview)
+                noChats.isHidden = !inOverview.isEmpty
+                restLater()
+            }
+            return
+        }
+        if open { overviewProject = project }
         closePanel(animated: false)
         isOverviewOpen = open
-        let places = Dictionary(sessions.chipViews.map { ($0.id, overview.convert($0.view.frame, from: sessions)) },
+        let projects = Dictionary(sessions.chipViews.map { ($0.id, overview.convert($0.view.frame, from: sessions)) },
+                                  uniquingKeysWith: { a, _ in a })
+        // Chats unfold out of their project.
+        let places = Dictionary(chips.compactMap { chip in projects[SessionLook.key(chip)].map { (chip.id, $0) } },
                                 uniquingKeysWith: { a, _ in a })
         let moves = animated && window != nil && !Motion.isReduced
         // The chips themselves travel only from where they can be seen.
@@ -249,14 +301,14 @@ final class HomeBarView: NSView {
         app.takesTouches = open
         if open {
             overview.isHidden = false
-            noChats.isHidden = !chips.isEmpty
+            noChats.isHidden = !inOverview.isEmpty
             layoutSubtreeIfNeeded()
-            overview.arrange(chips)
+            overview.arrange(inOverview)
             overview.layoutSubtreeIfNeeded()
         }
         showBack(open || card.isOpen, animated: animated)
         restLater()
-        let under: [NSView] = [brightness, volume, camera, card, sessions, claude]
+        let under: [NSView] = [brightness, volume, camera, card, sessions, usage]
         guard animated, window != nil else {
             withoutAnimation {
                 for view in under { view.alphaValue = opacity(view) }
@@ -303,7 +355,55 @@ final class HomeBarView: NSView {
 
     private func endOverview() {
         overview.isHidden = !isOverviewOpen
-        noChats.isHidden = !isOverviewOpen || !chips.isEmpty
+        noChats.isHidden = !isOverviewOpen || !inOverview.isEmpty
+    }
+
+    // MARK: Coming and going of the whole bar
+
+    /// True from the start of leaving until the bar comes back.
+    private(set) var isAway = false
+    private var leaving: Timer?
+    private static let leaveTime: TimeInterval = 0.24
+
+    override func hitTest(_ point: NSPoint) -> NSView? { isAway ? nil : super.hitTest(point) }
+
+    /// Out of the figure, the nearest keys first, or back into it. May turn round at any time.
+    /// `done` comes once nothing is to be seen any more, not if the bar came back before.
+    func setAway(_ away: Bool, animated: Bool, done: (() -> Void)? = nil) {
+        guard away != isAway else { return }
+        leaving?.invalidate()
+        leaving = nil
+        let isGone = (layer?.presentation()?.opacity ?? 0) < 0.05
+        layoutSubtreeIfNeeded()
+        let old = subviews.map(\.frame)
+        isAway = away
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        guard animated, window != nil else {
+            withoutAnimation { alphaValue = away ? 0 : 1 }
+            done?()
+            return
+        }
+        Motion.fade(self, to: away ? 0 : 1, away ? Self.leaveTime - 0.04 : 0.2)
+        if !Motion.isReduced {
+            for (view, frame) in zip(subviews, old) where !view.isHidden {
+                // Further away means later on the way out of the figure.
+                let far = Double((bounds.width - view.frame.midX) / max(1, bounds.width))
+                let pace: Motion.Pace = away ? .ease(Self.leaveTime) : .spring(stiffness: 190, damping: 21)
+                let delay = away || !isGone ? 0 : 0.14 * far
+                view.layer.map { Motion.follow($0, "position.x", by: frame.minX - view.frame.minX, pace, delay: delay) }
+                if !away, isGone { view.layer.map { Motion.grow($0, from: 0.7, .spring(stiffness: 230, damping: 17), delay: delay) } }
+            }
+        }
+        guard away else { return }
+        let timer = Timer(timeInterval: Self.leaveTime, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.leaving = nil
+                done?()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        leaving = timer
     }
 
     // MARK: The way back
@@ -381,13 +481,13 @@ final class HomeBarView: NSView {
 
     private func opacity(_ view: NSView) -> CGFloat {
         if isOverviewOpen { return 0 }
-        if card.isOpen, view === sessions || view === claude { return 0 }
+        if card.isOpen, view === sessions || view === usage { return 0 }
         return (view === brightness && SystemLevel.brightness.value == nil) || (view === volume && SystemLevel.volume.value == nil) ? 0.35 : 1
     }
 
     /// What the open slider replaces.
     private var neighbours: [NSView] {
-        [brightness, volume, camera, card, sessions, claude].filter { $0 !== key(slider.level) }
+        [brightness, volume, camera, card, sessions, usage].filter { $0 !== key(slider.level) }
     }
 
     private func place(of level: SystemLevel) -> CGRect { slider.convert(key(level).frame, from: self) }

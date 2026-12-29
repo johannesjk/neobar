@@ -28,12 +28,15 @@ public struct NowPlayingInfo: Equatable, Sendable {
     func togglePlayPause()
     func next()
     func previous()
+    /// Jumps to a place in the current song, in seconds.
+    func seek(to position: Double)
 }
 
 @MainActor public protocol NowPlayingPresenting: AnyObject {
     var onPlayPause: (() -> Void)? { get set }
     var onNext: (() -> Void)? { get set }
     var onPrevious: (() -> Void)? { get set }
+    var onSeek: ((Double) -> Void)? { get set }
     /// nil removes the display.
     func showNowPlaying(_ info: NowPlayingInfo?)
     func setArtwork(_ image: NSImage?)

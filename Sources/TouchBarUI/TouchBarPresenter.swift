@@ -17,8 +17,7 @@ public enum TouchFeedback: Sendable {
     public var onPlayPause: (() -> Void)?
     public var onNext: (() -> Void)?
     public var onPrevious: (() -> Void)?
-    /// Gets the id of the tapped action. Only ever called by a tap.
-    public var onClaudeAction: ((String) -> Void)?
+    public var onSeek: ((Double) -> Void)?
     /// Gets the id of the tapped session. Only sessions with a host session can be tapped.
     public var onSession: ((String) -> Void)?
     /// For haptic feedback. Only real touches cause it, never updates.
@@ -44,7 +43,6 @@ public enum TouchFeedback: Sendable {
     private var words: [String] = []
     /// Runs while the suggestions bar stays up without words.
     private var hold: Timer?
-    private var claudeActions: [ClaudeAction] = []
     private var chips: [ClaudeSessionChip] = []
     private var usage: ClaudeUsage?
     private var track: NowPlayingInfo?
@@ -210,14 +208,7 @@ public enum TouchFeedback: Sendable {
 
     // MARK: Claude app
 
-    /// Actions to offer while the Claude app is in front. Otherwise empty.
-    public func showClaudeActions(_ actions: [ClaudeAction]) {
-        guard actions != claudeActions else { return }
-        claudeActions = actions
-        refresh()
-    }
-
-    /// The limits, shown beside the actions.
+    /// The limits, shown while no project is at work.
     public func showUsage(_ new: ClaudeUsage?) {
         guard new != usage else { return }
         usage = new
@@ -281,19 +272,48 @@ public enum TouchFeedback: Sendable {
             }
         case .home:
             homeView?.show(chips: chips)
-            homeView?.show(actions: claudeActions, usage: usage)
+            homeView?.show(usage)
             homeView?.show(track: track, artwork: artwork)
         case nil:
             break
         }
 
         if wanted != presented {
-            if wanted == .home { homeView?.refreshLevels() } else { homeView?.closePanel(animated: false) }
+            if wanted == nil, presented == .home, trayItem != nil, !displayAsleep, let homeView {
+                // macOS only knows a hard cut, so our bar leaves first and is taken down once it is empty.
+                homeView.closePanel(animated: false)
+                homeView.card.isLive = false
+                homeView.setAway(true, animated: true) { [weak self] in self?.takeDownHome() }
+                return
+            }
+            if wanted == .home {
+                homeView?.refreshLevels()
+                homeView?.setAway(true, animated: false)
+            } else {
+                homeView?.closePanel(animated: false)
+            }
             if let presented, let old = bars[presented] { _ = TBBridge.dismiss(old) }
             presented = nil
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }
         }
+        if presented == .home { enterHome() }
         homeView?.card.isLive = presented == .home && !displayAsleep
+    }
+
+    private func takeDownHome() {
+        guard wanted == nil, presented == .home, let bar = bars[.home] else { return }
+        _ = TBBridge.dismiss(bar)
+        presented = nil
+    }
+
+    /// Also turns a bar round that is just leaving.
+    private func enterHome() {
+        guard let homeView, homeView.isAway else { return }
+        // A bar that was just put up is on the display with the next pass.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.presented == .home, self.wanted == .home else { return }
+            homeView.setAway(false, animated: !self.displayAsleep)
+        }
     }
 
     // MARK: Building
@@ -344,11 +364,11 @@ public enum TouchFeedback: Sendable {
         view.onScreenshot = { SystemControls.screenshot() }
         view.card.playPause.onPress = { [weak self] in self?.onPlayPause?() }
         view.card.previous.onPress = { [weak self] in self?.onPrevious?() }
+        view.card.onSeek = { [weak self] in self?.onSeek?($0) }
         view.card.next.onPress = { [weak self] in self?.onNext?() }
         view.onSession = { [weak self] id in self?.onSession?(id) }
         view.onApp = { [weak self] in self?.onClaude?() }
         view.onOverviewClosed = { [weak self] in self?.refresh() }
-        view.claude.onAction = { [weak self] id in self?.onClaudeAction?(id) }
         homeView = view
         return view
     }

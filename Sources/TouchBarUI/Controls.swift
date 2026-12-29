@@ -104,12 +104,7 @@ final class PillButton: NSButton {
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
         addSubview(label)
-        target = self
-        action = #selector(pressed)
-        addGestureRecognizer(TouchSensor { [weak self] in
-            guard let self, self.isEnabled else { return }
-            self.onTouch?()
-        })
+        allowedTouchTypes = .direct
         updateColor()
     }
 
@@ -123,6 +118,43 @@ final class PillButton: NSButton {
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 30) }
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
     override var isHighlighted: Bool { didSet { updateColor() } }
+
+    // MARK: Touches, taken directly: the button's own tracking missed taps on chips.
+
+    private var touchID: (any NSObjectProtocol)?
+
+    override func touchesBegan(with event: NSEvent) {
+        guard isEnabled, touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
+        touchID = touch.identity
+        isHighlighted = true
+        onTouch?()
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        guard let touch = event.touches(matching: .moved, in: self).first(where: { $0.identity.isEqual(touchID) }) else { return }
+        let inside = isInside(touch)
+        if inside != isHighlighted { isHighlighted = inside }
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        guard let touch = event.touches(matching: .ended, in: self).first(where: { $0.identity.isEqual(touchID) }) else { return }
+        touchID = nil
+        isHighlighted = false
+        if isEnabled, isInside(touch) { onPress?() }
+    }
+
+    override func touchesCancelled(with event: NSEvent) {
+        touchID = nil
+        isHighlighted = false
+    }
+
+    private func isInside(_ touch: NSTouch) -> Bool { bounds.insetBy(dx: -10, dy: -30).contains(touch.location(in: self)) }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled, let onPress else { return false }
+        onPress()
+        return true
+    }
 
     /// The label must not swallow touches.
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
@@ -195,7 +227,6 @@ final class PillButton: NSButton {
         setAccessibilityLabel(word)
     }
 
-    @objc private func pressed() { onPress?() }
 }
 
 /// Artwork, or a quiet note symbol on the track's own colour while there is none.

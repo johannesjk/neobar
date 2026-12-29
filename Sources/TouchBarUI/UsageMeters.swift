@@ -1,7 +1,7 @@
 import AppKit
 import Shared
 
-/// The Claude limits in words, for the free space of the Claude bar. The figure beside it has only
+/// The Claude limits in words, for the place of the projects while nothing runs. The figure beside it has only
 /// room for one number. Still pictures: drawn when a value changes, never by a timer.
 final class UsageMetersView: NSView {
     static let meterWidth: CGFloat = 112

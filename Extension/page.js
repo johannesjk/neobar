@@ -19,9 +19,10 @@
   };
 
   document.addEventListener('neobar-command', (event) => {
-    const handler = handlers.get(event.detail);
+    const [action, place] = String(event.detail).split(':');
+    const handler = handlers.get(action);
     if (!handler) return;
     event.preventDefault(); // Tells content.js that the command was handled.
-    handler({ action: event.detail });
+    handler(place === undefined ? { action } : { action, seekTime: Number(place), fastSeek: false });
   });
 })();

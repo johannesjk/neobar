@@ -3,34 +3,44 @@ import QuartzCore
 import Shared
 
 /// Music in the home bar: cover, song and artist, bars that dance, play and pause. Tapped, the same card
-/// stretches over the chats and shows the rest: back, next and how far the song is.
+/// stretches over the chats and shows the rest: back, next and a line for any place in the song.
 /// The bars dance for a few seconds when a song starts and then rest, so music costs nothing by itself.
+/// The line's wave travels only while the card is open.
 final class MusicCard: NSView {
     var onOpen: (() -> Void)?
     /// A tap on the cover of the open card.
     var onClose: (() -> Void)?
     var onTouch: (() -> Void)?
+    /// A new place in the song, in seconds.
+    var onSeek: ((Double) -> Void)?
+    /// The finger passed a step on the line.
+    var onTick: (() -> Void)?
     let playPause = PillButton(color: .clear)
     let previous = PillButton(symbol: "backward.fill", label: "Zurück", color: .clear)
     let next = PillButton(symbol: "forward.fill", label: "Weiter", color: .clear)
     private(set) var isOpen = false
     /// True only while the card is on the bar and the display is awake.
-    var isLive = false { didSet { if isLive != oldValue { updateProgress(); scheduleTimer() } } }
+    var isLive = false { didSet { if isLive != oldValue { updateProgress(); updateWave(); scheduleTimer() } } }
 
     private let artwork = ArtworkView(cornerRadius: 7)
     private let title = MusicCard.label(13, .semibold, 1)
     private let artist = MusicCard.label(11, .regular, 0.78)
     private let words = NSView()
     private let bars = (0..<5).map { _ in CALayer() }
-    /// The part of the song that has been played, a light wash over the whole height.
-    private let played = CALayer()
+    private let line = SongLine()
+    /// Always as wide as the open card, which uncovers more of it.
+    private let ground = CALayer()
+    /// Where the finger holds the song, 0...1.
+    private var held: Double?
+    var isHeld: Bool { held != nil }
     private var info: NowPlayingInfo?
     private var timer: Timer?
     private var extras: [PillButton] { [previous, next] }
     private var buttons: [PillButton] { extras + [playPause] }
 
     private static let buttonWidth: CGFloat = 46
-    private static let openButtonWidth: CGFloat = 60
+    private static let openButtonWidth: CGFloat = 50
+    private static let openWordsWidth: CGFloat = 136
     private static let barWidth: CGFloat = 3
     private static let danceTime: TimeInterval = 5
     private static let rest: [CGFloat] = [8, 14, 10, 16, 7]
@@ -45,12 +55,13 @@ final class MusicCard: NSView {
         words.layer?.masksToBounds = true
         words.addSubview(title)
         words.addSubview(artist)
-        played.backgroundColor = NSColor(white: 1, alpha: 0.13).cgColor
-        played.opacity = 0
-        layer?.addSublayer(played)
+        ground.anchorPoint = .zero
+        ground.bounds = CGRect(origin: .zero, size: CoverGround.size)
+        layer?.addSublayer(ground)
+        line.alphaValue = 0
         // Folded, the other buttons wait invisibly below play and pause.
         extras.forEach { $0.alphaValue = 0 }
-        ([artwork, words] + buttons).forEach(addSubview)
+        ([artwork, words, line] + buttons).forEach(addSubview)
         artwork.wantsLayer = true
         for bar in bars {
             bar.backgroundColor = NSColor(white: 1, alpha: 0.92).cgColor
@@ -77,7 +88,7 @@ final class MusicCard: NSView {
     private var touchID: (any NSObjectProtocol)?
     private var pressed: Spot?
 
-    enum Spot: Equatable { case button(PillButton), cover, words }
+    enum Spot: Equatable { case button(PillButton), cover, words, line }
 
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
@@ -86,6 +97,7 @@ final class MusicCard: NSView {
         for button in (isOpen ? [previous, playPause, next] : [playPause]) where point.x >= button.frame.minX && point.x < button.frame.maxX {
             return .button(button)
         }
+        if isOpen, hasLine, point.x >= line.frame.minX - 8, point.x < playPause.frame.minX { return .line }
         return point.x < 44 ? .cover : point.x < playPause.frame.minX ? .words : .button(isOpen ? next : playPause)
     }
 
@@ -94,6 +106,7 @@ final class MusicCard: NSView {
         case .button(let button): button.onPress?()
         case .cover: isOpen ? onClose?() : onOpen?()
         case .words: if !isOpen { onOpen?() }
+        case .line: break
         }
     }
 
@@ -103,11 +116,18 @@ final class MusicCard: NSView {
         pressed = spot(at: touch.location(in: self))
         if case .button(let button) = pressed { button.isHighlighted = true }
         onTouch?()
+        if pressed == .line { hold(at: touch.location(in: self).x) }
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        guard pressed == .line, let touch = event.touches(matching: .moved, in: self).first(where: { $0.identity.isEqual(touchID) }) else { return }
+        hold(at: touch.location(in: self).x)
     }
 
     override func touchesEnded(with event: NSEvent) {
         guard let touch = event.touches(matching: .ended, in: self).first(where: { $0.identity.isEqual(touchID) }) else { return }
         let start = pressed
+        if start == .line { seek() }
         letGo()
         if let start, spot(at: touch.location(in: self)) == start { press(start) }
     }
@@ -118,16 +138,72 @@ final class MusicCard: NSView {
         if case .button(let button) = pressed { button.isHighlighted = false }
         touchID = nil
         pressed = nil
+        guard held != nil else { return }
+        held = nil
+        line.setHeld(false)
+        showWords()
+        updateProgress()
+        updateWave()
+    }
+
+    // MARK: A place in the song
+
+    private var hasLine: Bool { (info?.duration ?? 0) > 0 && info?.elapsed != nil }
+
+    /// The handle goes to the finger; the song follows once the finger leaves.
+    func hold(at x: CGFloat) {
+        guard hasLine, let duration = info?.duration else { return }
+        let old = held, new = line.fraction(at: x - line.frame.minX)
+        guard new != old else { return }
+        held = new
+        line.show(new)
+        artist.stringValue = "\(Self.clock(new * duration)) / \(Self.clock(duration))"
+        guard let old else {
+            line.setHeld(true)
+            updateWave()
+            return
+        }
+        if new == 0 || new == 1 { onTouch?() } else if Int(old * 24) != Int(new * 24) { onTick?() }
+    }
+
+    func seek() {
+        guard let held, let duration = info?.duration else { return }
+        // Just before the end, or the song would be over at once.
+        let place = min(held * duration, max(0, duration - 1))
+        info?.elapsed = place
+        info?.timestamp = Date()
+        onSeek?(place)
+        scheduleTimer()
+    }
+
+    private static func clock(_ seconds: Double) -> String {
+        let all = Int(seconds), rest = String(format: "%02d", all % 60)
+        return all < 3600 ? "\(all / 60):\(rest)" : "\(all / 3600):\(String(format: "%02d", all / 60 % 60)):\(rest)"
+    }
+
+    private func showWords() {
+        title.stringValue = info?.title ?? ""
+        artist.stringValue = info?.artist ?? ""
+        needsLayout = true
+    }
+
+    private func updateWave() {
+        let plays = info?.isPlaying == true && held == nil
+        line.setWave(wavy: plays, moving: plays && isOpen && isLive && hasLine && mayMove
+            && !ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
     func show(_ new: NowPlayingInfo) {
         let old = info
         info = new
-        defer { updateProgress(); scheduleTimer() }
+        defer { updateProgress(); updateWave(); scheduleTimer() }
         let newSong = new.title != old?.title || new.artist != old?.artist
+        if (new.duration ?? 0 > 0) != (old?.duration ?? 0 > 0) || (new.elapsed == nil) != (old?.elapsed == nil) { needsLayout = true }
         if newSong {
-            title.stringValue = new.title
-            artist.stringValue = new.artist
+            // The finger was on another song.
+            held = nil
+            line.setHeld(false)
+            showWords()
             setAccessibilityLabel("Musik: \(new.title), \(new.artist)")
             needsLayout = true
             if old != nil { turnPage() }
@@ -142,7 +218,14 @@ final class MusicCard: NSView {
 
     func show(_ style: ArtworkStyle) {
         artwork.show(style)
-        withoutAnimation { layer?.backgroundColor = style.color.cgColor }
+        withoutAnimation {
+            layer?.backgroundColor = style.color.cgColor
+            ground.contents = style.ground
+        }
+        guard mayMove else { return }
+        let fade = CATransition()
+        fade.duration = 0.5
+        ground.add(fade, forKey: "song")
     }
 
     override func layout() {
@@ -156,7 +239,14 @@ final class MusicCard: NSView {
         previous.frame = slot(isOpen ? 3 : 1)
         next.frame = slot(1)
         let end = barsX - 6
-        words.frame = NSRect(x: 38, y: 0, width: max(0, end - 38), height: 30)
+        let splits = isOpen && hasLine
+        words.frame = NSRect(x: 38, y: 0, width: splits ? Self.openWordsWidth : max(0, end - 38), height: 30)
+        let lineX = 38 + Self.openWordsWidth + 12
+        // Folding, it fades out as it is.
+        if isOpen || line.frame.width == 0 {
+            line.frame = NSRect(x: lineX, y: 0, width: max(60, bounds.width - 3 * Self.openButtonWidth - 8 - lineX), height: 30)
+        }
+        line.isHidden = !hasLine
         let single = artist.stringValue.isEmpty
         title.frame = NSRect(x: 0, y: single ? 7 : 13, width: words.bounds.width, height: 16)
         artist.frame = NSRect(x: 0, y: 1, width: words.bounds.width, height: 14)
@@ -193,14 +283,18 @@ final class MusicCard: NSView {
         guard animated, window != nil else {
             withoutAnimation {
                 extras.forEach { $0.alphaValue = open ? 1 : 0 }
-                played.opacity = open ? 1 : 0
+                line.alphaValue = open ? 1 : 0
+                bars.forEach { $0.opacity = open ? 0 : 1 }
             }
+            updateWave()
             return
         }
         for (i, view) in [next, previous].enumerated() {
             Motion.fade(view, to: open ? 1 : 0, open ? 0.2 : 0.12, delay: open ? 0.1 + 0.05 * Double(i) : 0)
         }
-        Motion.glide(played, "opacity", to: open ? 1 : 0, .ease(open ? 0.35 : 0.15), delay: open ? 0.2 : 0)
+        updateWave()
+        Motion.fade(line, to: open ? 1 : 0, open ? 0.3 : 0.1, delay: open ? 0.12 : 0)
+        for bar in bars { Motion.glide(bar, "opacity", to: open ? 0 : 1, .ease(open ? 0.1 : 0.2), delay: open ? 0 : 0.12) }
         guard !Motion.isReduced else { return }
         let edge: Motion.Pace = open ? .spring(stiffness: 210, damping: 25) : .spring(stiffness: 150, damping: 20.5)
         Motion.slide(self, from: old, edge)
@@ -217,7 +311,6 @@ final class MusicCard: NSView {
         for (i, view) in [next, previous].enumerated() {
             view.layer.map { Motion.grow($0, from: 0.6, .spring(stiffness: 260, damping: 18), delay: 0.1 + 0.05 * Double(i)) }
         }
-        if info?.isPlaying == true { dance() }
     }
 
     // MARK: Progress
@@ -228,7 +321,7 @@ final class MusicCard: NSView {
         timer = nil
         guard isLive, isOpen, let info, info.isPlaying, let duration = info.duration, duration > 0,
               info.elapsed != nil, elapsed(of: info) < duration else { return }
-        let interval = max(1, duration / Double(max(bounds.width, 100) * 2))
+        let interval = max(1, duration / Double(max(line.bounds.width, 100) * 2))
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -249,13 +342,8 @@ final class MusicCard: NSView {
     }
 
     private func updateProgress() {
-        guard isOpen else { return }
-        var width: CGFloat = 0
-        if let info, let duration = info.duration, duration > 0, info.elapsed != nil {
-            width = (bounds.width * min(1, elapsed(of: info) / duration) * 2).rounded() / 2
-        }
-        let frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
-        if played.frame != frame { withoutAnimation { played.frame = frame } }
+        guard isOpen, held == nil, hasLine, let info, let duration = info.duration else { return }
+        line.show(elapsed(of: info) / duration)
     }
 
     // MARK: Animations, each ends by itself
@@ -263,7 +351,7 @@ final class MusicCard: NSView {
     private var mayMove: Bool { window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     func dance() {
-        guard mayMove, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        guard mayMove, !isOpen, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         for (i, bar) in bars.enumerated() {
             let steps = 20
             let film = CAKeyframeAnimation(keyPath: "bounds.size.height")

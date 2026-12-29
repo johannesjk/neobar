@@ -59,6 +59,23 @@ import Shared
     public func next() { control(\.next, .next) }
     public func previous() { control(\.previous, .previous) }
 
+    public func seek(to position: Double) {
+        guard relay != nil, position.isFinite, position >= 0, let id = store.current?.info.bundleID else { return }
+        if id == YouTubeMusicLink.bundleID {
+            youTubeMusic.seek(to: position)
+        } else if let player = players.first(where: { $0.bundleID == id }), let pid = player.runningPID {
+            PlayerScripting.seek(to: position, pid: pid) { [weak self] status in
+                guard let self else { return }
+                if status == .granted { self.refresh(player, pid: pid, initial: false) } else { self.onAutomationNeeded?(status) }
+            }
+        }
+        // The display has jumped ahead already. If the player did not follow, this puts it right.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.relay != nil, let info = self.store.current?.info else { return }
+            self.onChange?(info)
+        }
+    }
+
     /// Shows the system's Automation prompt if the user has not decided yet.
     /// Call this only from a user click. macOS asks once per player, and the player must
     /// be running; the displayed player is asked for, otherwise the first running one.

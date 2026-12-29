@@ -19,7 +19,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let companion = ClaudeCompanion()
     private let actions = ClaudeActions()
     private let notices = ProjectNotices()
-    private var availableActions: [ClaudeAction] = []
     private var sessions: [ClaudeSessionInfo] = []
     private let queue = DispatchQueue(label: "touchbar.suggestions", qos: .userInteractive)
     private let defaults = UserDefaults.standard
@@ -76,13 +75,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { TrackpadHaptics.shared.tap(.strong) }
             }
         }
-        presenter.onClaudeAction = { [weak self] id in self?.actions.perform(id) }
         presenter.onSession = { [weak self] id in
             guard let self, let session = self.sessions.first(where: { $0.id == id }) else { return }
             self.actions.open(session)
         }
         presenter.onPlayPause = { [weak self] in self?.music.togglePlayPause() }
         presenter.onNext = { [weak self] in self?.music.next() }
+        presenter.onSeek = { [weak self] in self?.music.seek(to: $0) }
         presenter.onPrevious = { [weak self] in self?.music.previous() }
         presenter.setCompanionView(companion.view)
         if ControlStripLayout.isWanted { applyStrip(true) }
@@ -109,14 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let chips = self.notices.chips(for: sessions)
             self.presenter.showSessionChips(chips)
             if case .set(let notice) = self.notices.change(for: chips) { self.companion.setNotice(notice) }
-            self.showActions()
         }
         claudeStatus.start()
-        actions.onActions = { [weak self] actions in
-            self?.availableActions = actions
-            self?.showActions()
-        }
-        actions.start()
 
         engine.onLateResult = { [weak self] context in
             DispatchQueue.main.async { self?.lateResult(for: context) }
@@ -156,7 +149,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         monitor.stop()
         music.stop()
         claudeStatus.stop()
-        actions.stop()
         TrackpadHaptics.shared.release()
         presenter.uninstall()
         _ = ControlStripLayout.setCompact(false)
@@ -227,21 +219,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func lateResult(for context: TypingContext) {
         guard latest == context else { return }
         compute(context, generation: generation)
-    }
-
-    /// "stop" sends Escape, which could also dismiss a permission prompt. So it is offered only
-    /// while Claude works and no session waits for an answer.
-    private func showActions() {
-        let working = sessions.contains { $0.activity == .thinking || $0.activity == .usingTool }
-        let waiting = sessions.contains { $0.activity == .waitingForUser }
-        presenter.showClaudeActions(availableActions.filter {
-            switch $0.id {
-            case "stop": return working && !waiting
-            // Both open a new chat instead of working on the current one, which the titles do not say.
-            case "newSummary", "newExplain": return false
-            default: return true
-            }
-        })
     }
 
     private func openClaude() {

@@ -1,8 +1,8 @@
 import AppKit
 import Shared
 
-/// One chip per session: which project, which chat, what is going on.
-/// Chips keep their places until the bar is opened again, so nothing moves under a finger.
+/// One chip per project or per chat: which one it is and what is going on.
+/// Chips keep their places until the chats change or one needs an answer, so nothing moves under a finger.
 final class SessionsBarView: NSView {
     private struct Slot {
         var chip: ClaudeSessionChip
@@ -15,9 +15,13 @@ final class SessionsBarView: NSView {
     private static let moreWidth: CGFloat = 30
     private static let widest: CGFloat = 210
     private static let narrowest: CGFloat = 112
+    /// How much wider a chip is that waits for the user.
+    private static let emphasis: CGFloat = 1.45
 
     var onSession: ((String) -> Void)?
     var onTouch: (() -> Void)? { didSet { moreButton.onTouch = onTouch } }
+    /// Resting projects step back behind those that work, and one that waits for the user stands out.
+    var isForProjects = false
     /// A tap on "+n".
     var onMore: (() -> Void)?
 
@@ -57,6 +61,22 @@ final class SessionsBarView: NSView {
         for chip in SessionLook.sorted(chips).prefix(planned) { append(chip) }
         countHidden(chips)
         needsLayout = true
+    }
+
+    /// The same, but known chips glide to their new places.
+    func rearrange(_ chips: [ClaudeSessionChip]) {
+        let old = Dictionary(slots.map { ($0.chip.id, $0.button.frame) }, uniquingKeysWith: { a, _ in a })
+        arrange(chips)
+        layoutSubtreeIfNeeded()
+        guard window != nil, !Motion.isReduced else { return }
+        for slot in slots {
+            if let frame = old[slot.chip.id] {
+                Motion.slide(slot.button, from: frame, .spring(stiffness: 190, damping: 22))
+            } else if let layer = slot.button.layer {
+                Motion.grow(layer, from: 0.7, .spring(stiffness: 240, damping: 19))
+                Motion.follow(layer, "opacity", by: -1, .ease(0.2))
+            }
+        }
     }
 
     /// Updates in place. An ended session leaves its chip dimmed; a new one goes to the end if there is room.
@@ -104,7 +124,7 @@ final class SessionsBarView: NSView {
         slot.face.show(slot.chip)
         slot.button.isEnabled = opens && !slot.gone
         slot.button.fillColor = opens ? .pill : .infoOnly
-        slot.button.alphaValue = slot.gone ? 0.35 : 1
+        slot.button.alphaValue = slot.gone ? 0.35 : isForProjects && slot.chip.session.activity == .sleeping ? 0.6 : 1
         slot.button.setOutline(slot.chip.session.activity == .waitingForUser && !slot.gone ? .systemOrange : nil)
         slot.button.setAccessibilityLabel(slot.face.spokenText)
     }
@@ -126,8 +146,12 @@ final class SessionsBarView: NSView {
     private var room: CGFloat {
         max(0, bounds.width - Self.moreWidth)
     }
+    private func weight(_ slot: Slot) -> CGFloat {
+        isForProjects && slot.chip.session.activity == .waitingForUser && !slot.gone ? Self.emphasis : 1
+    }
     private var chipWidth: CGFloat {
-        max(1, min(Self.widest, (room - CGFloat(planned - 1) * Self.gap) / CGFloat(planned)).rounded(.down))
+        let extra = slots.reduce(0) { $0 + weight($1) - 1 }
+        return max(1, min(Self.widest, (room - CGFloat(planned - 1) * Self.gap) / (CGFloat(planned) + extra)).rounded(.down))
     }
     private var capacity: Int {
         min(limit, max(planned, Int((room + Self.gap) / (chipWidth + Self.gap))))
@@ -142,9 +166,12 @@ final class SessionsBarView: NSView {
         moreButton.isHidden = more.stringValue.isEmpty
         moreButton.frame = NSRect(x: bounds.width - Self.moreWidth, y: 0, width: Self.moreWidth, height: height)
         more.frame = NSRect(x: 0, y: ((height - lineHeight) / 2).rounded(), width: Self.moreWidth, height: lineHeight)
-        for (i, slot) in slots.enumerated() {
-            slot.button.frame = NSRect(x: CGFloat(i) * (chipWidth + Self.gap), y: 0,
-                                       width: chipWidth, height: height)
+        let width = chipWidth
+        var x: CGFloat = 0
+        for slot in slots {
+            let own = min(Self.widest * 1.2, (width * weight(slot)).rounded(.down))
+            slot.button.frame = NSRect(x: x, y: 0, width: own, height: height)
+            x += own + Self.gap
         }
     }
 }

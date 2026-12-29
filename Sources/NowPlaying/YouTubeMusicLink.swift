@@ -64,6 +64,11 @@ import Foundation
         if let active { server?.send(#"{"type":"command","command":"\#(command.rawValue)"}"#, to: active) }
     }
 
+    /// Needs version 0.2 of the extension; an older one ignores it.
+    func seek(to position: Double) {
+        if let active { server?.send(#"{"type":"command","command":"seek","position":\#(position)}"#, to: active) }
+    }
+
     private func received(_ event: SocketServer.Event, from id: Int) {
         switch event {
         case .state(let update):

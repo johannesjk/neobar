@@ -8,11 +8,14 @@ struct ArtworkStyle {
     let thumbnail: CGImage?
     /// Dark enough for white text.
     let color: NSColor
+    /// The cover as the card's ground; nil for an app icon.
+    let ground: CGImage?
     /// An app icon has margins and must not be cropped.
     let isIcon: Bool
 
     private init(thumbnail: CGImage?, color: NSColor, isIcon: Bool) {
         self.thumbnail = thumbnail
+        ground = isIcon ? nil : thumbnail.flatMap { CoverGround.draw($0, color: color.cgColor) }
         self.color = color
         self.isIcon = isIcon
     }

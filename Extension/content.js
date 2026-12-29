@@ -62,7 +62,7 @@
     artwork.key = null;
     port.onMessage.addListener((message) => {
       if (message.type === 'sync') report(true);
-      if (message.type === 'command') run(message.command);
+      if (message.type === 'command') run(message.command, message.position);
     });
     port.onDisconnect.addListener(() => { port = null; });
     return true;
@@ -111,7 +111,7 @@
   }
 
   // Prefers what the page registered for media keys, then falls back to its buttons.
-  function run(command) {
+  function run(command, position) {
     const press = (action, fallback) => {
       const event = new CustomEvent('neobar-command', { detail: action, cancelable: true });
       if (document.dispatchEvent(event)) fallback();
@@ -120,6 +120,10 @@
     if (command === 'playPause' && media) {
       if (media.paused) press('play', () => media.play());
       else press('pause', () => media.pause());
+    }
+    if (command === 'seek' && media && Number.isFinite(position)) {
+      const place = Math.max(0, Math.min(position, seconds(media.duration) ?? position));
+      press(`seekto:${place}`, () => { media.currentTime = place; });
     }
     if (command === 'next') press('nexttrack', () => click('.next-button'));
     if (command === 'previous') press('previoustrack', () => click('.previous-button'));
