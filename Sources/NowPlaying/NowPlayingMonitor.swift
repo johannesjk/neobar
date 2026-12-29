@@ -1,15 +1,19 @@
 import AppKit
 import Shared
 
-/// Reports the song playing in Spotify, Apple Music or YouTube Music.
+/// Reports the song playing in Spotify, Apple Music or YouTube Music, or the video on YouTube.
 ///
 /// For Spotify and Music, track and play state come from the distributed notifications both players post,
 /// which needs no permission. Everything that needs the Automation permission lives in
 /// `PlayerScripting` and fails silently until the user has granted it.
-/// YouTube Music comes from NeoBar's Chrome extension; see `YouTubeMusicLink`.
+/// YouTube and YouTube Music come from NeoBar's Chrome extension; see `YouTubeMusicLink`.
 @MainActor public final class NowPlayingMonitor: NowPlayingProviding {
     public var onChange: ((NowPlayingInfo?) -> Void)?
     public var onArtwork: ((NSImage?) -> Void)?
+    /// Chapters and the like of the current video; nil without any.
+    public var onVideoDetails: ((VideoDetails?) -> Void)?
+    /// The answer to `preview(at:)`: a picture and its place in the video.
+    public var onPreview: ((CGImage, Double) -> Void)?
     /// A control was used without the Automation permission. Nothing was sent and no
     /// prompt was shown; the app can offer a button that calls `requestAutomationAccess`.
     public var onAutomationNeeded: ((AutomationStatus) -> Void)?
@@ -20,6 +24,9 @@ import Shared
     private var relay: NotificationRelay?
     private var lastEmitted: NowPlayingInfo?
     private var lastArtworkKey: String?
+    private var lastDetails: VideoDetails?
+    /// Under which name the browser's player is stored now: only one of its pages counts at a time.
+    private var webID = YouTubeMusicLink.bundleID
     /// Counts what arrived per player, so late script replies can be recognised as stale.
     private var revisions: [String: Int] = [:]
 
@@ -30,7 +37,17 @@ import Shared
         self.youTubeMusic = youTubeMusic
         youTubeMusic.onUpdate = { [weak self] in self?.receivedYouTubeMusic($0) }
         youTubeMusic.onArtwork = { [weak self] image, trackKey in
-            self?.deliver(image, for: YouTubeMusicLink.bundleID, trackKey: trackKey)
+            guard let self else { return }
+            self.deliver(image, for: self.webID, trackKey: trackKey)
+        }
+        youTubeMusic.onDetails = { [weak self] details, trackKey in
+            guard let self else { return }
+            self.store.setDetails(details, for: self.webID, trackKey: trackKey)
+            self.publish()
+        }
+        youTubeMusic.onPreview = { [weak self] image, position in
+            guard let self, self.store.current?.info.video != nil else { return }
+            self.onPreview?(image, position)
         }
     }
 
@@ -59,9 +76,15 @@ import Shared
     public func next() { control(\.next, .next) }
     public func previous() { control(\.previous, .previous) }
 
+    /// Only for a video.
+    public func toggleCaptions() { if isVideo { youTubeMusic.send(.captions) } }
+    public func setRate(_ rate: Double) { if isVideo { youTubeMusic.setRate(rate) } }
+    public func preview(at position: Double) { if isVideo { youTubeMusic.preview(at: position) } }
+    private var isVideo: Bool { relay != nil && store.current?.info.video != nil }
+
     public func seek(to position: Double) {
         guard relay != nil, position.isFinite, position >= 0, let id = store.current?.info.bundleID else { return }
-        if id == YouTubeMusicLink.bundleID {
+        if id == webID {
             youTubeMusic.seek(to: position)
         } else if let player = players.first(where: { $0.bundleID == id }), let pid = player.runningPID {
             PlayerScripting.seek(to: position, pid: pid) { [weak self] status in
@@ -107,11 +130,10 @@ import Shared
     }
 
     private func receivedYouTubeMusic(_ update: PlayerUpdate?) {
-        if let update {
-            store.apply(update, from: YouTubeMusicLink.bundleID)
-        } else {
-            store.remove(YouTubeMusicLink.bundleID)
-        }
+        let id = update.map { $0.video == nil ? YouTubeMusicLink.bundleID : YouTubeMusicLink.videoID } ?? webID
+        if id != webID { store.remove(webID) }
+        webID = id
+        if let update { store.apply(update, from: id) } else { store.remove(id) }
         publish()
     }
 
@@ -127,6 +149,10 @@ import Shared
         if !NowPlayingInfo.isContinuation(current?.info, of: lastEmitted) {
             lastEmitted = current?.info
             onChange?(current?.info)
+        }
+        if current?.details != lastDetails {
+            lastDetails = current?.details
+            onVideoDetails?(lastDetails)
         }
         let key = current.map { "\($0.info.bundleID)|\($0.trackKey)" }
         if key != lastArtworkKey {
@@ -173,7 +199,7 @@ import Shared
 
     private func control(_ command: KeyPath<Player, AECommand>, _ webCommand: YouTubeMusicLink.Command) {
         guard relay != nil, let id = store.current?.info.bundleID else { return }
-        if id == YouTubeMusicLink.bundleID {
+        if id == webID {
             youTubeMusic.send(webCommand)
             return
         }

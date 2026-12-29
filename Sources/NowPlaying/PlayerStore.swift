@@ -11,6 +11,8 @@ struct PlayerUpdate: Sendable {
     var duration: Double?
     var elapsed: Double?
     var timestamp: Date
+    var rate = 1.0
+    var video: VideoState?
 
     /// Not the player's own ID, because notifications and scripting spell it differently.
     var trackKey: String { "\(title)|\(artist)" }
@@ -42,6 +44,7 @@ struct PlayerStore {
         var info: NowPlayingInfo
         var trackKey: String
         var artwork: CGImage?
+        var details: VideoDetails?
         /// Order in which the players last started playing.
         var playOrder: Int
     }
@@ -84,9 +87,11 @@ struct PlayerStore {
         entries[bundleID] = Entry(
             info: NowPlayingInfo(title: update.title, artist: update.artist, isPlaying: playing,
                                  bundleID: bundleID, duration: update.duration,
-                                 elapsed: elapsed, timestamp: update.timestamp),
+                                 elapsed: elapsed, timestamp: update.timestamp,
+                                 rate: update.rate, video: update.video),
             trackKey: update.trackKey,
             artwork: sameTrack ? old?.artwork : nil,
+            details: sameTrack ? old?.details : nil,
             playOrder: order)
     }
 
@@ -103,21 +108,20 @@ struct PlayerStore {
         return true
     }
 
+    mutating func setDetails(_ details: VideoDetails, for bundleID: String, trackKey: String) {
+        if entries[bundleID]?.trackKey == trackKey { entries[bundleID]?.details = details }
+    }
+
     mutating func remove(_ bundleID: String) { entries[bundleID] = nil }
 }
 
 extension NowPlayingInfo {
-    func position(at date: Date) -> Double? {
-        guard let elapsed else { return nil }
-        let position = isPlaying ? elapsed + max(0, date.timeIntervalSince(timestamp)) : elapsed
-        return duration.map { min(position, $0) } ?? position
-    }
-
     /// True if `new` says nothing the display could not extrapolate from `old`.
     static func isContinuation(_ new: NowPlayingInfo?, of old: NowPlayingInfo?) -> Bool {
         guard let new, let old else { return new == nil && old == nil }
         guard new.title == old.title, new.artist == old.artist, new.bundleID == old.bundleID,
-              new.isPlaying == old.isPlaying, new.duration == old.duration else { return false }
+              new.isPlaying == old.isPlaying, new.duration == old.duration,
+              new.rate == old.rate, new.video == old.video else { return false }
         switch (new.elapsed, old.position(at: new.timestamp)) {
         case (nil, nil): return true
         case let (a?, b?): return abs(a - b) < 0.75

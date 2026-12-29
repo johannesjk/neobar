@@ -2,6 +2,7 @@ import AppKit
 import Testing
 import Shared
 @testable import Agenda
+@testable import NowPlaying
 @testable import TouchBarUI
 
 /// Never touches the real display, speakers or trackpad: levels are pretend ones.
@@ -88,6 +89,67 @@ import Shared
                 }
             }
         }
+    }
+
+    // MARK: Videos
+
+    private func video(_ title: String = "V", fullscreen: Bool = false, rate: Double = 1) -> NowPlayingInfo {
+        NowPlayingInfo(title: title, artist: "K", isPlaying: true, bundleID: "x", duration: 1000, elapsed: 100, timestamp: Date(),
+                       rate: rate, video: VideoState(isFullscreen: fullscreen, captions: false))
+    }
+
+    /// In full screen the view comes by itself, but not again once the user has left it.
+    @Test func cinemaComesAndGoes() {
+        let bar = HomeBarView()
+        resize(bar, 900)
+        bar.show(track: video(), artwork: nil)
+        #expect(!bar.isVideoOpen)
+        bar.show(track: video(fullscreen: true), artwork: nil)
+        #expect(bar.isVideoOpen)
+        #expect(bar.goBack())
+        #expect(!bar.isVideoOpen)
+        bar.show(track: video("W", fullscreen: true), artwork: nil)
+        #expect(!bar.isVideoOpen)
+        bar.show(track: video("W"), artwork: nil)
+        bar.show(track: video("W", fullscreen: true), artwork: nil)
+        #expect(bar.isVideoOpen)
+        bar.show(track: video("W"), artwork: nil)
+        #expect(!bar.isVideoOpen)
+        bar.showVideo(true)
+        // Music takes over, or the page is gone.
+        bar.show(track: NowPlayingInfo(title: "S", artist: "", isPlaying: true, bundleID: "y", duration: 9, elapsed: 0, timestamp: Date()), artwork: nil)
+        #expect(!bar.isVideoOpen)
+        bar.card.onOpen?()
+        #expect(bar.isMusicOpen)
+        bar.show(track: video(), artwork: nil)
+        #expect(!bar.isMusicOpen)
+        bar.show(track: nil, artwork: nil)
+        #expect(!bar.goBack())
+    }
+
+    @Test func videoTimesFollowTheSpeed() {
+        let now = Date()
+        let fast = NowPlayingInfo(title: "V", artist: "", isPlaying: true, bundleID: "x", duration: 1000, elapsed: 100, timestamp: now, rate: 2)
+        #expect(fast.position(at: now + 50) == 200)
+        #expect(fast.position(at: now + 9000) == 1000)
+        #expect(VideoBarView.left(20) == "noch 1 Min.")
+        #expect(VideoBarView.left(3541) == "noch 1:00 Std.")
+        #expect(VideoBarView.clock(3725) == "1:02:05")
+    }
+
+    @Test func messagesOfAVideo() {
+        func decode(_ json: String) -> SocketServer.Event? { SocketServer.decode(Data(json.utf8)) }
+        guard case .state(let update)? = decode(#"{"type":"state","site":"youtube","id":"a","state":"playing","title":"V","artist":"K","duration":60,"position":3,"rate":1.5,"captions":null,"isLive":false,"isFullscreen":true}"#)
+        else { Issue.record("no state"); return }
+        #expect(update.rate == 1.5 && update.video == VideoState(isFullscreen: true))
+        guard case .state(let song)? = decode(#"{"type":"state","state":"paused","title":"S","artist":"","duration":null,"position":null}"#)
+        else { Issue.record("no song"); return }
+        #expect(song.video == nil && song.rate == 1)
+        guard case .details(let details, let key)? = decode(#"{"type":"details","title":"V","artist":"K","chapters":[[60,"B"],[0,"A"]],"heat":[0,2,-1,0.5,0,0,0,0,0,0]}"#)
+        else { Issue.record("no details"); return }
+        #expect(key == "V|K" && details.chapters.map(\.title) == ["A", "B"] && details.heat.prefix(4) == [0, 1, 0, 0.5])
+        #expect(decode(#"{"type":"details","title":"V","chapters":[["x"]]}"#) == nil)
+        #expect(decode(#"{"type":"preview","position":3,"jpeg":"AAAA"}"#) == nil)
     }
 
     // MARK: Brightness down to nothing

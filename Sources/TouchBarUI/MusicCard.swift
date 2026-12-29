@@ -395,7 +395,7 @@ final class MusicCard: NSView, FingerFollower {
 
     private func elapsed(of info: NowPlayingInfo) -> Double {
         let base = info.elapsed ?? 0
-        return max(0, info.isPlaying ? base + Date().timeIntervalSince(info.timestamp) : base)
+        return max(0, info.isPlaying ? base + Date().timeIntervalSince(info.timestamp) * info.rate : base)
     }
 
     private func updateProgress() {

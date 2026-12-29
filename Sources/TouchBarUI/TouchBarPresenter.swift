@@ -18,6 +18,10 @@ public enum TouchFeedback: Sendable {
     public var onNext: (() -> Void)?
     public var onPrevious: (() -> Void)?
     public var onSeek: ((Double) -> Void)?
+    public var onCaptions: (() -> Void)?
+    public var onRate: ((Double) -> Void)?
+    /// The finger is at this second of the video; the answer goes to `showPreview`.
+    public var onPreview: ((Double) -> Void)?
     /// Gets the id of the tapped session. Only sessions with a host session can be tapped.
     public var onSession: ((String) -> Void)?
     /// For haptic feedback. Only real touches cause it, never updates.
@@ -54,6 +58,9 @@ public enum TouchFeedback: Sendable {
     private var usage: ClaudeUsage?
     private var track: NowPlayingInfo?
     private var artwork: ArtworkStyle?
+    /// The whole picture, which only a video shows.
+    private var picture: CGImage?
+    private var videoDetails: VideoDetails?
     private var forecast: Forecast?
     private var battery: LowBattery?
     private var appointment: Appointment?
@@ -228,6 +235,7 @@ public enum TouchFeedback: Sendable {
             if artwork == nil || (iconBundleID != nil && iconBundleID != info.bundleID) { usePlayerIcon(info.bundleID) }
         } else {
             artwork = nil
+            picture = nil
             iconBundleID = nil
         }
         refresh()
@@ -237,6 +245,7 @@ public enum TouchFeedback: Sendable {
         guard let track else { return }
         if let image {
             artwork = ArtworkStyle(image: image)
+            picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
             iconBundleID = nil
             applyArtwork()
         } else if iconBundleID != track.bundleID {
@@ -246,13 +255,26 @@ public enum TouchFeedback: Sendable {
 
     private func usePlayerIcon(_ bundleID: String) {
         artwork = ArtworkStyle(playerBundleID: bundleID)
+        picture = nil
         iconBundleID = bundleID
         applyArtwork()
     }
 
     private func applyArtwork() {
-        if artwork != nil { refresh() }
+        if let artwork {
+            homeView?.video.show(artwork: picture, color: artwork.color)
+            refresh()
+        }
     }
+
+    // MARK: Video
+
+    public func showVideoDetails(_ new: VideoDetails?) {
+        videoDetails = new
+        homeView?.video.show(new)
+    }
+
+    public func showPreview(_ image: CGImage) { homeView?.video.show(preview: image) }
 
     // MARK: Time and weather
 
@@ -279,7 +301,7 @@ public enum TouchFeedback: Sendable {
     /// Clock, wave and progress run only while they can be seen.
     private func updateLive() {
         let live = presented == .home && !displayAsleep
-        homeView?.card.isLive = live
+        homeView?.isLive = live
         homeView?.now.isLive = live && !isClaudeInFront
     }
 
@@ -411,7 +433,7 @@ public enum TouchFeedback: Sendable {
             if wanted == nil, presented == .home, trayItem != nil, !displayAsleep, let homeView {
                 // macOS only knows a hard cut, so our bar leaves first and is taken down once it is empty.
                 homeView.closeSlider(animated: false)
-                homeView.card.isLive = false
+                homeView.isLive = false
                 homeView.now.isLive = false
                 homeView.setAway(true, animated: true) { [weak self] in self?.takeDownHome() }
                 return
@@ -503,6 +525,13 @@ public enum TouchFeedback: Sendable {
         view.card.previous.onPress = { [weak self] in self?.onPrevious?() }
         view.card.onSeek = { [weak self] in self?.onSeek?($0) }
         view.card.next.onPress = { [weak self] in self?.onNext?() }
+        view.video.onPlayPause = { [weak self] in self?.onPlayPause?() }
+        view.video.onSeek = { [weak self] in self?.onSeek?($0) }
+        view.video.onCaptions = { [weak self] in self?.onCaptions?() }
+        view.video.onRate = { [weak self] in self?.onRate?($0) }
+        view.video.onPreview = { [weak self] in self?.onPreview?($0) }
+        view.video.show(videoDetails)
+        if let artwork { view.video.show(artwork: picture, color: artwork.color) }
         view.onSession = { [weak self] id in self?.onSession?(id) }
         view.onApp = { [weak self] in self?.onClaude?() }
         view.onOverviewClosed = { [weak self] in self?.refresh() }

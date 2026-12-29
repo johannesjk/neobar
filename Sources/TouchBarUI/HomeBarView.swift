@@ -7,6 +7,7 @@ import Shared
 /// takes, and without music they fill the space themselves. A slider opens in place of its key and
 /// the rest moves together. While Claude is not in front, the time and the weather take the projects' place;
 /// only one that waits for the user stays. The music and the chats open wide, with a way back at the left end.
+/// A video opens over everything, and by itself while it fills the screen.
 final class HomeBarView: NSView {
     /// Below this nothing fits; macOS has then taken the space away.
     static let leastWidth: CGFloat = 500
@@ -31,6 +32,11 @@ final class HomeBarView: NSView {
     let now = NowView()
     var onAppointment: ((Appointment) -> Void)?
     private let hours = HoursView()
+    let video = VideoBarView()
+    private(set) var isVideoOpen = false
+    private var isVideo = false
+    /// The video fills the screen: its view then stays until the user leaves it.
+    private var isCinema = false
     private(set) var isHoursOpen = false
     private(set) var isClaudeInFront = true
     /// All chats over the whole bar, and the way into the Claude app.
@@ -81,7 +87,7 @@ final class HomeBarView: NSView {
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 30))
         let bars = [brightness, volume].map { $0 === brightness ? sliders[.brightness]! : sliders[.volume]! }
-        ([sessions, usage, now, card, brightness, volume, camera] + bars + [overview, noChats, app, hours, back]).forEach(addSubview)
+        ([sessions, usage, now, card, brightness, volume, camera] + bars + [overview, noChats, app, hours, video, back]).forEach(addSubview)
         now.isHidden = true
         now.onTouch = { [weak self] in self?.onTouch?() }
         now.onTap = { [weak self] in
@@ -90,6 +96,8 @@ final class HomeBarView: NSView {
         }
         hours.alphaValue = 0
         hours.isHidden = true
+        video.alphaValue = 0
+        video.isHidden = true
         wantsLayer = true
         [sessions, usage, overview, noChats].forEach { $0.wantsLayer = true }
 
@@ -104,6 +112,11 @@ final class HomeBarView: NSView {
         for key in [brightness, volume, camera, back, app] { key.onTouch = touched }
         card.onTouch = touched
         card.onTick = { [weak self] in self?.onTick?() }
+        video.onTouch = touched
+        video.onTick = { [weak self] in
+            self?.onTick?()
+            self?.restLater()
+        }
         sessions.onTouch = touched
         usage.onTouch = touched
         usage.addSubview(meters)
@@ -145,7 +158,10 @@ final class HomeBarView: NSView {
                 if !down, self?.openLevel != nil { self?.closeSlider(after: 4) }
             }
         }
-        card.onOpen = { [weak self] in self?.showMusic(true) }
+        card.onOpen = { [weak self] in
+            guard let self else { return }
+            if self.isVideo { self.showVideo(true) } else { self.showMusic(true) }
+        }
         card.onClose = { [weak self] in self?.showMusic(false) }
         connect(brightness, .brightness)
         connect(volume, .volume)
@@ -205,7 +221,7 @@ final class HomeBarView: NSView {
         isContentStill = true
         layoutSubtreeIfNeeded()
         isContentStill = false
-        guard window != nil, !isAway, !card.isOpen, !isOverviewOpen, !isHoursOpen else { return }
+        guard window != nil, !isAway, !card.isOpen, !isOverviewOpen, !isHoursOpen, !isVideoOpen else { return }
         // The old content sinks away while the new one rises.
         for (_, frame, image) in old {
             guard let image, let layer else { continue }
@@ -250,10 +266,26 @@ final class HomeBarView: NSView {
     func show(track: NowPlayingInfo?, artwork: ArtworkStyle?) {
         if let artwork { card.show(artwork) }
         if let track { card.show(track) }
-        guard hasMusic != (track != nil) else { return }
-        hasMusic = track != nil
-        if !hasMusic { showMusic(false, animated: false) }
-        chooseContent()
+        if hasMusic != (track != nil) {
+            hasMusic = track != nil
+            if !hasMusic { showMusic(false, animated: false) }
+            chooseContent()
+        }
+        showVideo(of: track)
+    }
+
+    private func showVideo(of track: NowPlayingInfo?) {
+        isVideo = track?.video != nil
+        if isVideo, let track { video.show(track) }
+        let cinema = track?.video?.isFullscreen == true
+        defer { isCinema = cinema }
+        if !isVideo { showVideo(false) }
+        else if cinema != isCinema {
+            isCinema = cinema
+            if cinema, !isOverviewOpen { showVideo(true) } else if !cinema { showVideo(false) }
+            restLater()
+        }
+        if isVideo, card.isOpen { showMusic(false) }
     }
 
     private func chooseContent() {
@@ -357,6 +389,7 @@ final class HomeBarView: NSView {
         app.frame = NSRect(x: bounds.width - Self.keyWidth, y: 0, width: Self.keyWidth, height: height)
         overview.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left - Self.keyWidth), height: height)
         hours.frame = NSRect(x: left, y: 0, width: max(0, bounds.width - left), height: height)
+        video.frame = hours.frame
         let line = noChats.intrinsicContentSize
         noChats.frame = NSRect(x: left + 8, y: ((height - line.height) / 2).rounded(), width: line.width + 4, height: line.height)
         back.frame = NSRect(x: 0, y: 0, width: Self.backWidth, height: height)
@@ -396,15 +429,15 @@ final class HomeBarView: NSView {
     func showMusic(_ open: Bool, animated: Bool = true) {
         guard open != card.isOpen, hasMusic || !open else { return }
         closeSlider(animated: animated)
-        if open { showOverview(false, animated: false); showHours(false, animated: false) }
+        if open { showOverview(false, animated: false); showHours(false, animated: false); showVideo(false, animated: false) }
         let chats = [sessions, usage, now].filter { !$0.isHidden }
         layoutSubtreeIfNeeded()
         stretchCard(open: open, animated: animated)
         needsLayout = true
-        showBack(open || isOverviewOpen, animated: animated)
+        showBack(open || isOverviewOpen || isVideoOpen, animated: animated)
         restLater()
         for view in [sessions, usage, now] {
-            guard !isOverviewOpen else { break }
+            guard !isOverviewOpen, !isVideoOpen else { break }
             guard animated, window != nil, chats.contains(view) else {
                 withoutAnimation { view.alphaValue = open ? 0 : 1 }
                 continue
@@ -425,12 +458,12 @@ final class HomeBarView: NSView {
     private func restLater() {
         rest?.invalidate()
         rest = nil
-        guard card.isOpen || isOverviewOpen || isHoursOpen else { return }
+        guard card.isOpen || isOverviewOpen || isHoursOpen || isVideoOpen && !isCinema else { return }
         let timer = Timer(timeInterval: Self.restTime, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 // Not under a finger or an open slider: that one closes first.
-                if self.openLevel != nil || self.card.isHeld { self.restLater() } else { self.goBack() }
+                if self.openLevel != nil || self.card.isHeld || self.video.isHeld { self.restLater() } else { self.goBack() }
             }
         }
         timer.tolerance = 1
@@ -458,7 +491,7 @@ final class HomeBarView: NSView {
         }
         if open { overviewProject = project }
         closeSlider(animated: false)
-        if open { showHours(false, animated: false) }
+        if open { showHours(false, animated: false); showVideo(false, animated: false) }
         isOverviewOpen = open
         let projects = Dictionary(sessions.chipViews.map { ($0.id, overview.convert($0.view.frame, from: sessions)) },
                                   uniquingKeysWith: { a, _ in a })
@@ -467,7 +500,7 @@ final class HomeBarView: NSView {
                                 uniquingKeysWith: { a, _ in a })
         let moves = animated && window != nil && !Motion.isReduced
         // The chips themselves travel only from where they can be seen.
-        let travels = moves && !sessions.isHidden && !card.isOpen
+        let travels = moves && !sessions.isHidden && !card.isOpen && !isVideoOpen
         app.takesTouches = open
         if open {
             overview.isHidden = false
@@ -476,7 +509,7 @@ final class HomeBarView: NSView {
             overview.arrange(inOverview)
             overview.layoutSubtreeIfNeeded()
         }
-        showBack(open || card.isOpen, animated: animated)
+        showBack(open || card.isOpen || isVideoOpen, animated: animated)
         restLater()
         let under = self.under
         guard animated, window != nil else {
@@ -531,12 +564,13 @@ final class HomeBarView: NSView {
     func showHours(_ open: Bool, animated: Bool = true) {
         guard open != isHoursOpen, !open || now.forecast != nil else { return }
         closeSlider(animated: false)
+        if open { showVideo(false, animated: false) }
         isHoursOpen = open
         if open {
             hours.isHidden = false
             hours.show(now.forecast)
         }
-        showBack(open || card.isOpen || isOverviewOpen, animated: animated)
+        showBack(open || card.isOpen || isOverviewOpen || isVideoOpen, animated: animated)
         restLater()
         let moves = animated && window != nil
         for view in under {
@@ -562,6 +596,60 @@ final class HomeBarView: NSView {
             else { Motion.follow(now.layer ?? layer, "position.x", by: 24, .spring(stiffness: 190, damping: 20), delay: 0.1) }
         }
         CATransaction.commit()
+    }
+
+    // MARK: A video
+
+    func showVideo(_ open: Bool, animated: Bool = true) {
+        guard open != isVideoOpen, isVideo || !open else { return }
+        closeSlider(animated: false)
+        if open {
+            showMusic(false, animated: false)
+            showOverview(false, animated: false)
+            showHours(false, animated: false)
+        }
+        isVideoOpen = open
+        if !open { video.dropTouches() }
+        video.isLive = isLive && open
+        showBack(open || card.isOpen || isOverviewOpen || isHoursOpen, animated: animated)
+        restLater()
+        let moves = animated && window != nil && !isAway
+        for view in under {
+            if !moves || view.isHidden { withoutAnimation { view.alphaValue = opacity(view) } }
+            else { Motion.fade(view, to: opacity(view), open ? 0.14 : 0.24, delay: open ? 0 : 0.12) }
+        }
+        if open {
+            video.isHidden = false
+            layoutSubtreeIfNeeded()
+            video.layoutSubtreeIfNeeded()
+        }
+        guard moves else {
+            withoutAnimation { video.alphaValue = open ? 1 : 0 }
+            video.isHidden = !open
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.video.isHidden = !self.isVideoOpen
+            }
+        }
+        Motion.fade(video, to: open ? 1 : 0, open ? 0.12 : 0.2)
+        if open, !Motion.isReduced {
+            // It grows out of the card in both directions.
+            if !card.isHidden { Motion.slide(video, from: card.frame, .spring(stiffness: 210, damping: 25)) }
+            video.unfold()
+        }
+        CATransaction.commit()
+    }
+
+    /// True only while the bar is on the display and that is awake.
+    var isLive = false {
+        didSet {
+            card.isLive = isLive
+            video.isLive = isLive && isVideoOpen
+        }
     }
 
     private func endOverview() {
@@ -622,7 +710,7 @@ final class HomeBarView: NSView {
 
     /// One step back towards the usual bar. False if it already shows.
     @discardableResult func goBack() -> Bool {
-        if openLevel != nil { closeSlider() } else if isOverviewOpen { showOverview(false) } else if isHoursOpen { showHours(false) } else if card.isOpen { showMusic(false) } else { return false }
+        if openLevel != nil { closeSlider() } else if isOverviewOpen { showOverview(false) } else if isVideoOpen { showVideo(false) } else if isHoursOpen { showHours(false) } else if card.isOpen { showMusic(false) } else { return false }
         return true
     }
 
@@ -712,7 +800,7 @@ final class HomeBarView: NSView {
     private func key(_ level: SystemLevel) -> FaceKey { level == .brightness ? brightness : volume }
 
     private func opacity(_ view: NSView) -> CGFloat {
-        if isOverviewOpen || isHoursOpen { return 0 }
+        if isOverviewOpen || isHoursOpen || isVideoOpen { return 0 }
         if card.isOpen, view === sessions || view === usage || view === now { return 0 }
         return (view === brightness && SystemLevel.brightness.value == nil) || (view === volume && SystemLevel.volume.value == nil) ? 0.35 : 1
     }

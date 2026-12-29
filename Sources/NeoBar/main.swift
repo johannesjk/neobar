@@ -89,6 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         presenter.onNext = { [weak self] in self?.music.next() }
         presenter.onSeek = { [weak self] in self?.music.seek(to: $0) }
         presenter.onPrevious = { [weak self] in self?.music.previous() }
+        presenter.onCaptions = { [weak self] in self?.music.toggleCaptions() }
+        presenter.onRate = { [weak self] in self?.music.setRate($0) }
+        presenter.onPreview = { [weak self] in self?.music.preview(at: $0) }
         presenter.setCompanionView(companion.view)
         if ControlStripLayout.isWanted { applyStrip(true) }
         presenter.onToggleHome = { [weak self] in self?.toggleHome() }
@@ -108,6 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         music.onChange = { [weak self] info in self?.presenter.showNowPlaying(info) }
         music.onArtwork = { [weak self] image in self?.presenter.setArtwork(image) }
+        music.onVideoDetails = { [weak self] in self?.presenter.showVideoDetails($0) }
+        music.onPreview = { [weak self] image, _ in self?.presenter.showPreview(image) }
         // Reached only through a tap on a music control.
         music.onAutomationNeeded = { [weak self] status in
             if status == .notDetermined { self?.music.requestAutomationAccess() }

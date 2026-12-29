@@ -25,6 +25,7 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 | **Word suggestions:** three words while you type, computed on your Mac | experimental and off by default; switch it on in the menu |
 | **Now playing:** Spotify and Apple Music | built, not yet tested with real playback |
 | **YouTube Music** through a small Chrome extension | works |
+| **YouTube videos** through the same extension: tap the card, or go full screen, and the video takes the whole bar. The line has a gap at every chapter and a hill over the most watched parts; under a finger you see the picture and chapter of that place. Also ten seconds back and on, subtitles, speed, time left and when the video ends | new, being tested |
 
 NeoBar's bar covers the controls other apps put on the Touch Bar. A tap on the companion brings them to the front.
 
@@ -58,14 +59,16 @@ Tools/claude-hooks/install.sh
 
 This adds a module to `~/.claude/skills/touchbar-usage`. It runs in every new Claude Code session and writes the reported limits (5 hours and week) to a local file. It reads no conversations. Remove it with `Tools/claude-hooks/uninstall.sh`.
 
-### Optional: YouTube Music
+### Optional: YouTube and YouTube Music
 
 1. Run `Tools/ytmusic-host/install.sh`. It adds a small helper in `~/Library/Application Support/NeoBar` and registers it with Chrome.
-2. Open `chrome://extensions` in the profile you use for YouTube Music and switch on Developer mode.
+2. Open `chrome://extensions` in the profile you use for YouTube and switch on Developer mode.
 3. Click "Load unpacked" and choose the `Extension` folder. Leave the folder where it is.
-4. Reload YouTube Music.
+4. Reload the open YouTube pages.
 
-The extension runs only on `music.youtube.com`. To remove it, run `Tools/ytmusic-host/uninstall.sh` and click "Remove" on `chrome://extensions`.
+After an update of NeoBar, click the round arrow on the extension's card there and reload the YouTube pages once more.
+
+The extension runs only on `music.youtube.com` and `www.youtube.com`. To remove it, run `Tools/ytmusic-host/uninstall.sh` and click "Remove" on `chrome://extensions`.
 
 ### Optional: hide the Siri button
 
@@ -79,7 +82,7 @@ Scripts/siri-button.sh hide
 
 1. If "Apples Tasten ausblenden" is ticked in the NeoBar menu, untick it.
 2. Choose "Beenden und Touch Bar zurückgeben" in the menu. All NeoBar items disappear at once.
-3. If you used them, run `Scripts/siri-button.sh show` and `Tools/claude-hooks/uninstall.sh`, and remove the YouTube Music extension as described above.
+3. If you used them, run `Scripts/siri-button.sh show` and `Tools/claude-hooks/uninstall.sh`, and remove the Chrome extension as described above.
 4. If "Beim Anmelden starten" was ticked, untick it before quitting, or remove NeoBar in System Settings > General > Login Items.
 5. Move `NeoBar.app` to the Trash.
 6. Delete NeoBar's settings: `defaults delete io.github.johannesjk.neobar`. Only after step 1, because Apple's saved key layout is kept there too.
@@ -93,7 +96,7 @@ NeoBar changes no system files.
 - What you type is never stored or logged. Suggestions come from Apple's dictionary service on your Mac.
 - Password fields and terminals are never read. You can switch suggestions off for any app.
 - From Claude's session files NeoBar takes only the status, not the conversation.
-- NeoBar itself goes online only for the weather, and only if you have entered a place. The YouTube Music extension may load the cover image from the address the page supplies.
+- NeoBar itself goes online only for the weather, and only if you have entered a place. The Chrome extension may load the cover image from the address the page supplies, and for videos the thumbnail and the small preview pictures from YouTube's own image server. What you watch goes only to NeoBar on this Mac and is not stored.
 
 ## Battery
 

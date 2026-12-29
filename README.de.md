@@ -20,6 +20,7 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 - **Nutzung:** Zeigt, wie viel deiner Claude-Limits verbraucht ist. Braucht das Zusatzmodul unten.
 - **Wortvorschläge:** Drei Wörter beim Tippen, auf deinem Mac berechnet. Noch ein Test und deshalb ausgeschaltet. Einschalten im Menü unter „Wortvorschläge (Test)“.
 - **Musik:** Spotify und Apple Music. Gebaut, mit echter Wiedergabe noch ungetestet. YouTube Music läuft über eine kleine Chrome-Erweiterung.
+- **YouTube-Videos:** Über dieselbe Erweiterung, neu und noch im Test. Ein Tipp auf die Karte oder das Vollbild öffnet das Video über die ganze Leiste. Die Zeitleiste zeigt Kapitel als Lücken und die meistgesehenen Stellen als Hügel. Beim Ziehen siehst du Bild und Kapitel der Stelle. Dazu 10 Sekunden vor und zurück, Untertitel, Tempo, Restzeit und wann das Video endet.
 
 Die NeoBar-Leiste verdeckt die Touch-Bar-Tasten anderer Apps. Ein Tipp aufs Männchen holt sie nach vorn. Öffnest du Kontrollzentrum oder Spotlight, nimmt macOS der Leiste den Platz weg. NeoBar zeigt sie solange über die ganze Breite, damit alles bedienbar bleibt.
 
@@ -40,14 +41,16 @@ NeoBar sitzt oben in der Menüleiste, dort findest du alle Einstellungen.
 
 **Nutzungszahlen (optional):** `Tools/claude-hooks/install.sh` legt ein Modul in `~/.claude/skills/touchbar-usage` an. Es läuft in jeder neuen Claude-Code-Sitzung mit und schreibt nur die gemeldete Auslastung in eine lokale Datei. Entfernen: `Tools/claude-hooks/uninstall.sh`.
 
-**YouTube Music (optional):**
+**YouTube und YouTube Music (optional):**
 
 1. `Tools/ytmusic-host/install.sh` ausführen. Das legt ein kleines Hilfsprogramm in `~/Library/Application Support/NeoBar` ab und meldet es bei Chrome an.
-2. In dem Chrome-Profil, das du für YouTube Music nutzt, `chrome://extensions` öffnen und den Entwicklermodus einschalten.
+2. In dem Chrome-Profil, das du für YouTube nutzt, `chrome://extensions` öffnen und den Entwicklermodus einschalten.
 3. „Entpackte Erweiterung laden“ anklicken und den Ordner `Extension` wählen. Er muss danach dort liegen bleiben.
-4. YouTube Music neu laden.
+4. Offene YouTube-Seiten neu laden.
 
-Die Erweiterung läuft nur auf `music.youtube.com`. Entfernen: `Tools/ytmusic-host/uninstall.sh` ausführen und auf `chrome://extensions` „Entfernen“ anklicken.
+Nach einem Update von NeoBar dort auf den runden Pfeil der Erweiterung klicken und die YouTube-Seiten noch einmal neu laden.
+
+Die Erweiterung läuft nur auf `music.youtube.com` und `www.youtube.com`. Entfernen: `Tools/ytmusic-host/uninstall.sh` ausführen und auf `chrome://extensions` „Entfernen“ anklicken.
 
 **Siri-Knopf (optional):** `Scripts/siri-button.sh hide` blendet ihn aus, `Scripts/siri-button.sh show` holt ihn zurück.
 
@@ -56,7 +59,7 @@ Die Erweiterung läuft nur auf `music.youtube.com`. Entfernen: `Tools/ytmusic-ho
 1. Falls im NeoBar-Menü „Apples Tasten ausblenden“ angehakt ist, den Haken entfernen.
 2. Im Menü „Beenden und Touch Bar zurückgeben“ wählen. Alle NeoBar-Tasten verschwinden sofort.
 3. Falls angehakt, vorher im Menü „Beim Anmelden starten“ ausschalten. Später geht das in den Systemeinstellungen unter „Allgemein“ > „Anmeldeobjekte“.
-4. Falls benutzt: `Scripts/siri-button.sh show` und `Tools/claude-hooks/uninstall.sh` ausführen, dazu die YouTube-Music-Erweiterung wie oben entfernen.
+4. Falls benutzt: `Scripts/siri-button.sh show` und `Tools/claude-hooks/uninstall.sh` ausführen, dazu die Chrome-Erweiterung wie oben entfernen.
 5. `NeoBar.app` in den Papierkorb legen.
 6. Einstellungen von NeoBar löschen: `defaults delete io.github.johannesjk.neobar`. Erst nach Schritt 1, denn dort liegt auch Apples gemerkte Tastenanordnung.
 7. Freigaben entfernen: Systemeinstellungen > „Datenschutz & Sicherheit“, dort NeoBar unter Kalender, Bedienungshilfen und Automation.
@@ -66,7 +69,7 @@ NeoBar ändert keine Systemdateien.
 
 ## Datenschutz, Strom und Grenzen
 
-- Was du tippst, wird nie gespeichert. Passwortfelder und Terminals werden nicht gelesen. NeoBar selbst geht nur für das Wetter ins Netz und nur, wenn du einen Ort eingetragen hast. Die YouTube-Music-Erweiterung lädt bei Bedarf das Cover von der Adresse, die die Seite nennt.
+- Was du tippst, wird nie gespeichert. Passwortfelder und Terminals werden nicht gelesen. NeoBar selbst geht nur für das Wetter ins Netz und nur, wenn du einen Ort eingetragen hast. Die Chrome-Erweiterung lädt bei Bedarf das Cover von der Adresse, die die Seite nennt, und bei Videos das Vorschaubild und die kleinen Bilder zum Ziehen von YouTubes Bildserver. Was du schaust, geht nur an NeoBar auf diesem Mac und wird nicht gespeichert.
 - Im Leerlauf etwa 0,01 % CPU und 16 MB Speicher, gemessen über 30 Sekunden auf einem M2. Beim Tippen ist die fertige App noch nicht gemessen.
 - NeoBar nutzt inoffizielle Apple-Schnittstellen. Ein macOS-Update kann sie unbrauchbar machen.
 

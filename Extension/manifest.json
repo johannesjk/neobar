@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "NeoBar for YouTube Music",
-  "description": "Shows the current YouTube Music song in NeoBar on this Mac. Runs on music.youtube.com only.",
-  "version": "0.2.0",
+  "name": "NeoBar for YouTube and YouTube Music",
+  "description": "Shows the current song or video in NeoBar on this Mac. Runs on music.youtube.com and www.youtube.com only.",
+  "version": "0.3.0",
   "minimum_chrome_version": "111",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxQMyuN7v5kvFzTEKYRSqS2WN8oBgxwI0wVs+CoezMOmYpdtZFDGRH4N77Haow7I9SY+O6mN5XJFtBblJJcPoue2R5xhJMpFnVggB28+imnnOUueR7cWDMWiMZkHjf+pNu+H5AflXn+0WGJ0ANzUzhxfsv7AUE++6CX/xsXCoY72Q2RUDY/mwgK+fFmUlBjhUBFykwYWyqrQmmt39otxB0mmetA+s5yf72YZTKZ5yZJtA0jSkHdRRRiEg9RmgQGuExt5TXS1ZVAiljoQodWnNE65yaz7V5UARCcD06jLnApKAR9TnA3OUXu/BftOheK0tnLaqt3hQ2OOnnJ8KJ4XPRQIDAQAB",
   "incognito": "not_allowed",
@@ -18,6 +18,17 @@
     {
       "matches": ["https://music.youtube.com/*"],
       "js": ["content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["video-page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["video.js"],
       "run_at": "document_start"
     }
   ]

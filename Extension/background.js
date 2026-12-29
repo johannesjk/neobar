@@ -1,24 +1,25 @@
-// Passes the active YouTube Music page on to NeoBar's helper, and commands back.
+// Passes the active YouTube or YouTube Music page on to NeoBar's helper, and commands back.
 const HOST = 'io.github.johannesjk.neobar.ytmusic';
-const ORIGIN = 'https://music.youtube.com';
+const ORIGINS = ['https://music.youtube.com', 'https://www.youtube.com'];
+const RANKS = { playing: 2, paused: 1 };
 
-const pages = new Map(); // Port -> { playing, order }
+const pages = new Map(); // Port -> { rank, order }
 let current = null;
 let starts = 0;
 let helper = null;
 
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.sender?.id !== chrome.runtime.id || port.sender.origin !== ORIGIN) {
+  if (port.sender?.id !== chrome.runtime.id || !ORIGINS.includes(port.sender.origin)) {
     port.disconnect();
     return;
   }
-  pages.set(port, { playing: false, order: 0 });
+  pages.set(port, { rank: 0, order: 0 });
   port.onMessage.addListener((message) => {
     const page = pages.get(port);
     if (message.type === 'state') {
-      const playing = message.state === 'playing';
-      if (playing && !page.playing) page.order = ++starts;
-      page.playing = playing;
+      const rank = RANKS[message.state] ?? 0;
+      if (rank === RANKS.playing && page.rank !== rank) page.order = ++starts;
+      page.rank = rank;
       if (choosePage()) return; // The new page is asked for everything anyway.
     }
     if (port === current) connectHelper()?.postMessage(message);
@@ -29,13 +30,12 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-// A playing page beats a paused one; otherwise the last one started wins.
+// A playing page beats a paused one, and that one a page without a song; otherwise the last one started wins.
 function choosePage() {
   let best = null;
   for (const [port, page] of pages) {
     const other = pages.get(best);
-    if (!other || page.playing > other.playing
-        || (page.playing === other.playing && page.order > other.order)) best = port;
+    if (!other || page.rank > other.rank || (page.rank === other.rank && page.order > other.order)) best = port;
   }
   if (best === current) return false;
   current = best;

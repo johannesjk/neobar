@@ -1,8 +1,9 @@
 import CoreGraphics
 import Darwin
 import Foundation
+import Shared
 
-/// Receives the YouTube Music song from NeoBar's own Chrome extension.
+/// Receives the YouTube Music song or the YouTube video from NeoBar's own Chrome extension.
 ///
 /// The extension talks to a small helper started by Chrome, and the helper connects to
 /// this Unix socket. Only processes of the same user running the installed helper are
@@ -10,13 +11,19 @@ import Foundation
 @MainActor final class YouTubeMusicLink {
     /// Of the installed Chrome app. It is derived from the site, so it is the same everywhere.
     static let bundleID = "com.google.Chrome.app.cinhimbnkkaeohfgghhklpknlkffjgod"
+    /// Videos on youtube.com have no app of their own.
+    static let videoID = "com.google.Chrome"
 
     /// nil when the page or Chrome is gone.
     var onUpdate: ((PlayerUpdate?) -> Void)?
     /// Artwork with the `trackKey` it belongs to.
     var onArtwork: ((CGImage, String) -> Void)?
+    /// Chapters and the like, with the `trackKey` they belong to.
+    var onDetails: ((VideoDetails, String) -> Void)?
+    /// The picture at a place in the video, in seconds.
+    var onPreview: ((CGImage, Double) -> Void)?
 
-    enum Command: String { case playPause, next, previous }
+    enum Command: String { case playPause, next, previous, captions }
 
     private let socketPath: String?
     private let helperPath: String
@@ -69,6 +76,15 @@ import Foundation
         if let active { server?.send(#"{"type":"command","command":"seek","position":\#(position)}"#, to: active) }
     }
 
+    func setRate(_ rate: Double) {
+        if let active { server?.send(#"{"type":"command","command":"rate","rate":\#(rate)}"#, to: active) }
+    }
+
+    /// Asks for the picture at a place. Of several requests in a row only the last one may be answered.
+    func preview(at position: Double) {
+        if let active { server?.send(#"{"type":"command","command":"preview","position":\#(position)}"#, to: active) }
+    }
+
     func received(_ event: SocketServer.Event, from id: Int) {
         switch event {
         case .state(let update):
@@ -78,6 +94,10 @@ import Foundation
             if active == id { onUpdate?(update) }
         case .artwork(let image, let trackKey):
             if active == id { onArtwork?(image, trackKey) }
+        case .details(let details, let trackKey):
+            if active == id { onDetails?(details, trackKey) }
+        case .preview(let image, let position):
+            if active == id { onPreview?(image, position) }
         case .closed:
             last[id] = nil
             if active == id {
@@ -94,6 +114,8 @@ final class SocketServer: @unchecked Sendable {
     enum Event: @unchecked Sendable {
         case state(PlayerUpdate)
         case artwork(CGImage, trackKey: String)
+        case details(VideoDetails, trackKey: String)
+        case preview(CGImage, position: Double)
         case closed
     }
 
@@ -105,6 +127,23 @@ final class SocketServer: @unchecked Sendable {
         var duration: Double?
         var position: Double?
         var jpeg: Data?
+        var site: String?
+        var rate: Double?
+        var captions: Bool?
+        var isLive: Bool?
+        var isFullscreen: Bool?
+        var chapters: [Chapter]?
+        var heat: [Double]?
+    }
+
+    private struct Chapter: Decodable {
+        var start: Double
+        var title: String
+        init(from decoder: Decoder) throws {
+            var pair = try decoder.unkeyedContainer()
+            start = try pair.decode(Double.self)
+            title = try pair.decode(String.self)
+        }
     }
 
     private struct Client {
@@ -241,13 +280,26 @@ final class SocketServer: @unchecked Sendable {
         clients[id]?.buffer = buffer
     }
 
-    private static func decode(_ json: Data) -> Event? {
+    static func decode(_ json: Data) -> Event? {
         guard let message = try? JSONDecoder().decode(Message.self, from: json) else { return nil }
         let title = String((message.title ?? "").prefix(300))
         let artist = String((message.artist ?? "").prefix(300))
         var update = PlayerUpdate(state: .stopped, title: title, artist: artist,
                                   duration: message.duration.flatMap { $0 > 0 ? $0 : nil },
-                                  elapsed: message.position.map { max(0, $0) }, timestamp: Date())
+                                  elapsed: message.position.map { max(0, $0) }, timestamp: Date(), rate: message.rate ?? 1)
+        if message.site == "youtube" {
+            update.video = VideoState(isFullscreen: message.isFullscreen ?? false, captions: message.captions, isLive: message.isLive ?? false)
+        }
+        if message.type == "preview" {
+            guard let data = message.jpeg, let image = Thumbnail.make(from: data), let position = message.position else { return nil }
+            return .preview(image, position: position)
+        }
+        if message.type == "details" {
+            let chapters = (message.chapters ?? []).prefix(100).filter { $0.start >= 0 }.sorted { $0.start < $1.start }
+                .map { VideoDetails.Chapter(start: $0.start, title: String($0.title.prefix(120))) }
+            let heat = (message.heat ?? []).prefix(200).map { min(1, max(0, $0)) }
+            return .details(VideoDetails(chapters: chapters.count > 1 ? chapters : [], heat: heat.count > 9 ? heat : []), trackKey: update.trackKey)
+        }
         if message.type == "artwork" {
             guard let data = message.jpeg, let image = Thumbnail.make(from: data) else { return nil }
             return .artwork(image, trackKey: update.trackKey)
