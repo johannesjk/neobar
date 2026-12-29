@@ -2,6 +2,7 @@ import AppKit
 import Testing
 import Shared
 @testable import Agenda
+@testable import Buds
 @testable import NowPlaying
 @testable import TouchBarUI
 
@@ -49,7 +50,7 @@ import Shared
         cover.take(bar)
         cover.layoutSubtreeIfNeeded()
         #expect(bar.superview === cover)
-        #expect(bar.frame == NSRect(x: 0, y: 0, width: 900, height: 30))
+        #expect(bar.frame == NSRect(x: 0, y: 0, width: 925, height: 30))
         #expect(cover.claude.frame == NSRect(x: 933, y: 0, width: 71, height: 30))
         cover.freeze()
         stage.take()
@@ -131,7 +132,7 @@ import Shared
     @Test func cinemaKeepsBrightnessAndVolume() {
         let bar = HomeBarView()
         resize(bar, 900)
-        let keys = bar.subviews.compactMap { $0 as? FaceKey }
+        let keys = bar.subviews.compactMap { $0 as? FaceKey }.filter { $0.accessibilityLabel() != "Pixel Buds" }
         let usual = keys[2].frame
         bar.show(track: video(fullscreen: true), artwork: nil)
         bar.layoutSubtreeIfNeeded()
@@ -205,6 +206,56 @@ import Shared
         #expect(SystemLevel.volume.value == 0)
     }
 
+    // MARK: Earbuds
+
+    @Test func messagesOfTheBuds() {
+        let full = BudsLink.decode(#"{"phase":"connected","mode":"cancelling","left":{"level":97,"charging":false},"right":{"level":140,"charging":true},"rightInCase":true,"live":true}"#)
+        #expect(full?.state == BudsState(mode: .cancelling, left: .init(level: 97), right: .init(level: 100, isCharging: true), isRightInCase: true))
+        #expect(full?.state?.least?.level == 97)
+        // Unknown stays unknown.
+        let bare = BudsLink.decode(#"{"phase":"connected","mode":"party"}"#)
+        #expect(bare != nil && bare?.state == BudsState(mode: nil, left: nil, right: nil))
+        #expect(BudsLink.decode(#"{"phase":"away","left":{"level":50}}"#).map { $0.state == nil } == true)
+        for text in [#"{"phase":"connecting"}"#, "", "[]", #"{"phase":7}"#, #"{"phase":"connected","mode":""# + String(repeating: "x", count: 3000) + #""}"#] {
+            #expect(BudsLink.decode(text) == nil)
+        }
+    }
+
+    @Test func budsComeOpenAndGo() {
+        let bar = HomeBarView()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 925, height: 30), styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = bar
+        resize(bar, 925)
+        let key = bar.subviews.compactMap { $0 as? FaceKey }.first { $0.accessibilityLabel() == "Pixel Buds" }!
+        #expect(key.isHidden)
+        bar.showBuds(true)
+        #expect(!bar.isBudsOpen) // there is nothing to show
+        var asked = 0, chosen: [BudsState.Mode] = []
+        bar.onBudsOpened = { asked += 1 }
+        bar.budsView.onMode = { chosen.append($0) }
+        var state = BudsState(mode: .cancelling, left: .init(level: 80), right: .init(level: 70))
+        bar.show(state)
+        #expect(!key.isHidden && asked == 0)
+        key.onTap?()
+        #expect(bar.isBudsOpen && asked == 1)
+        let modes = bar.budsView.subviews.compactMap { $0 as? ModeSwitch }[0]
+        modes.aim(at: 5)
+        #expect(chosen.isEmpty)
+        modes.letGo(choose: true)
+        #expect(chosen == [.off] && modes.mode == .off)
+        // Refused: what NeoBuds said counts again.
+        RunLoop.main.run(until: Date() + 3.2)
+        #expect(modes.mode == .cancelling)
+        // Nobody wears them.
+        state.mode = nil
+        bar.show(state)
+        modes.aim(at: 5)
+        modes.letGo(choose: true)
+        #expect(chosen == [.off])
+        bar.show(nil as BudsState?)
+        #expect(!bar.isBudsOpen && key.isHidden && !bar.goBack())
+    }
+
     // MARK: Levels moved by others
 
     /// Headphones or Apple's keys change a level while the slider is open.
@@ -214,7 +265,7 @@ import Shared
         window.contentView = bar
         resize(bar, 900)
         let sliders = bar.subviews.compactMap { $0 as? LevelSlider }
-        let keys = bar.subviews.compactMap { $0 as? FaceKey }
+        let keys = bar.subviews.compactMap { $0 as? FaceKey }.filter { $0.accessibilityLabel() != "Pixel Buds" }
         for (i, level) in [SystemLevel.brightness, .volume].enumerated() {
             level.set(0.4)
             keys[i].onTap?()

@@ -1,8 +1,8 @@
 import AppKit
 import QuartzCore
 
-/// Holds our bar inside a Touch Bar item. While Control Center, Spotlight or another system surface has the
-/// keyboard, macOS narrows the app region to nothing. The bar keeps its last size then instead of folding up.
+/// Holds our bar in the app region while it may not cover everything, see CoverStage. macOS narrows that region
+/// to nothing at times. The bar keeps its last size then instead of folding up.
 final class BarStage: NSView {
     let bar: HomeBarView
     private var width: CGFloat = 900
@@ -38,11 +38,14 @@ final class BarStage: NSView {
     }
 }
 
-/// Stands in for the whole Touch Bar during that time: our bar and the figure, in the places they always have.
+/// The whole Touch Bar: our bar and the figure. In the app region alone, every click on Control Center, Spotlight or
+/// a menu bar item would take the bar away for a moment, because macOS gives that region to whoever has the keyboard.
+/// A bar over the whole width simply stays.
 final class CoverStage: NSView {
     let claude = TouchTile(content: NSView(), label: "Claude")
     private weak var bar: HomeBarView?
     private let still = CALayer()
+    private static let figureWidth: CGFloat = 71
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 1004, height: 30))
@@ -86,7 +89,11 @@ final class CoverStage: NSView {
     override func layout() {
         super.layout()
         // The slot of the figure in the Control Strip.
-        claude.frame = NSRect(x: bounds.width - 71, y: 0, width: 71, height: 30)
-        if let bar, bar.superview === self { bar.setFrameOrigin(.zero) }
+        claude.frame = NSRect(x: bounds.width - Self.figureWidth, y: 0, width: Self.figureWidth, height: 30)
+        guard let bar, bar.superview === self else { return }
+        // macOS may lay it out once before it has its size.
+        let width = bounds.width - Self.figureWidth - 8
+        let frame = NSRect(x: 0, y: 0, width: width >= HomeBarView.leastWidth ? width : bar.frame.width, height: 30)
+        if bar.frame != frame { bar.frame = frame }
     }
 }

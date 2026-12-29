@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Shared
 
 /// The pictures of the plain theme: white shapes without faces, in the same places and with the same moving
@@ -66,6 +66,21 @@ enum PlainFaces {
             arc(1, faint)
             if part > 0 { arc(max(0.08, part), white) }
         }
+    }
+
+    /// An earbud with its tip, and the sign of the noise mode on it. Darker while nobody wears it.
+    @MainActor static func bud(_ c: CGContext, _ mode: BudsState.Mode?) {
+        c.saveGState()
+        c.rotate(by: -.pi / 4)
+        c.setFillColor(CGColor(gray: 0.62, alpha: 1))
+        c.addPath(CGPath(roundedRect: CGRect(x: 6, y: -4.6, width: 7.2, height: 9.2), cornerWidth: 3.2, cornerHeight: 3.2, transform: nil))
+        c.fillPath()
+        c.restoreGState()
+        c.setFillColor(mode == nil ? CGColor(gray: 0.78, alpha: 1) : white)
+        c.fillEllipse(in: CGRect(x: -11, y: -9.8, width: 20.8, height: 20.8))
+        guard let sign = mode.flatMap({ symbolBitmap($0.symbol, size: 11, weight: .bold, colors: [NSColor(white: 0.12, alpha: 1)]) }) else { return }
+        let size = CGSize(width: CGFloat(sign.width) / 2, height: CGFloat(sign.height) / 2)
+        c.draw(sign, in: CGRect(x: -0.6 - size.width / 2, y: 0.6 - size.height / 2, width: size.width, height: size.height))
     }
 
     // MARK: 40 x 30 points

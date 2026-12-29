@@ -20,6 +20,7 @@ import Shared
             for level in SystemLevel.allCases { images += [0, 0.5, 1].map { LevelFace.draw(level, $0) } }
             for sky in [Sky.clear, .fair, .cloudy, .rain] { images += [true, false].map { day in WeatherFace.picture { WeatherFace.draw($0, sky, day: day) } } }
             images += ClaudeActivity.allCases.map { ClaudeCompanion.image(.rest($0), form: .main) }
+            images += [nil, .off, .transparency, .adaptive, .cancelling].map { BudFace.draw($0, level: 60) }
             return images.map(Self.pixels)
         }
         defer { Theme.current = .playful }
@@ -63,7 +64,8 @@ import Shared
         defer { Theme.current = .playful }
         for theme in Theme.allCases {
             Theme.current = theme
-            var rows: [CGImage] = []
+            // The views are kept, and all of them settle at the same time.
+            var stages: [(stage: NSView, keep: [AnyObject])] = []
             let states: [(ClaudeActivity, (HomeBarView) -> Void)] = [
                 (.waitingForUser, { _ in }),
                 (.usingTool, { Self.key($0, "Lautstärke")?.onTap?() }),
@@ -72,6 +74,8 @@ import Shared
                 (.sleeping, { $0.setClaudeInFront(false); $0.showHours(true, animated: false) }),
                 (.failed, { $0.showMusic(true, animated: false) }),
                 (.sleeping, { $0.showOverview(true, animated: false) }),
+                (.thinking, { $0.show(Self.buds) }),
+                (.thinking, { $0.show(Self.buds); $0.showBuds(true, animated: false) }),
             ]
             for (activity, change) in states {
                 let bar = HomeBarView(), companion = ClaudeCompanion(), stage = NSView(frame: NSRect(x: 0, y: 0, width: 1004, height: 30))
@@ -91,14 +95,18 @@ import Shared
                 bar.needsLayout = true
                 stage.layoutSubtreeIfNeeded()
                 stage.displayIfNeeded()
-                try await Task.sleep(for: .milliseconds(1300))
-                stage.displayIfNeeded()
-                if let image = Self.shot(stage) { rows.append(image) }
+                stages.append((stage, [bar, companion, window]))
+            }
+            try await Task.sleep(for: .milliseconds(1500))
+            let rows = stages.compactMap { row -> CGImage? in
+                row.stage.displayIfNeeded()
+                return Self.shot(row.stage)
             }
             try Self.save(rows, to: folder.appending(path: "leiste-\(theme.rawValue).png"))
         }
     }
 
+    private static let buds = BudsState(mode: .cancelling, left: .init(level: 82), right: .init(level: 76), box: .init(level: 55))
     private static let usage = ClaudeUsage(limits: [.init(name: "5 Std.", usedPercent: 42, resetsAt: Date() + 7200),
                                                     .init(name: "Woche", usedPercent: 28, resetsAt: Date() + 300_000)], measuredAt: Date())
 

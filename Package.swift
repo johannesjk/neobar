@@ -12,15 +12,16 @@ let package = Package(
         .target(name: "ClaudeStatus", dependencies: ["Shared"]),
         .target(name: "ClaudeActions", dependencies: ["Shared"]),
         .target(name: "Weather", dependencies: ["Shared"]),
+        .target(name: "Buds", dependencies: ["Shared"]),
         .target(name: "Agenda", dependencies: ["Shared"], linkerSettings: [.linkedFramework("EventKit")]),
         .target(name: "ClaudeCompanion", dependencies: ["Shared"]),
         .target(name: "Haptics", linkerSettings: [.linkedFramework("IOKit")]),
         .target(name: "TouchBarBridge", linkerSettings: [.linkedFramework("AppKit")]),
         .target(name: "TouchBarUI", dependencies: ["Shared", "TouchBarBridge"]),
         .executableTarget(name: "NeoBar",
-                          dependencies: ["Shared", "SuggestionEngine", "TextMonitor", "NowPlaying", "ClaudeStatus", "ClaudeCompanion", "ClaudeActions", "Haptics", "TouchBarUI", "Weather", "Agenda"]),
+                          dependencies: ["Shared", "SuggestionEngine", "TextMonitor", "NowPlaying", "ClaudeStatus", "ClaudeCompanion", "ClaudeActions", "Haptics", "TouchBarUI", "Weather", "Agenda", "Buds"]),
         .testTarget(name: "SuggestionEngineTests", dependencies: ["SuggestionEngine"]),
-        .testTarget(name: "TouchBarUITests", dependencies: ["TouchBarUI", "TouchBarBridge", "Agenda", "Weather", "NowPlaying", "ClaudeCompanion", "Shared"]),
+        .testTarget(name: "TouchBarUITests", dependencies: ["TouchBarUI", "TouchBarBridge", "Agenda", "Weather", "NowPlaying", "Buds", "ClaudeCompanion", "Shared"]),
     ],
     swiftLanguageModes: [.v5]
 )
