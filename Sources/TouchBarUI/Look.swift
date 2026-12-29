@@ -16,7 +16,18 @@ extension NSView {
 
 /// What the themes without tiles have in common, and how they differ.
 @MainActor enum Look {
-    static let signal = NSColor(srgbRed: 1, green: 0.29, blue: 0.20, alpha: 1)
+    static let signal = rgb(0xFF4B33)
+    static let amber = rgb(0xFFB02E), green = rgb(0x3DDC84), red = rgb(0xFF5A4E), sun = rgb(0xFFD27A), blue = rgb(0x6AA8FF)
+    static let violet = rgb(0xB08CFF), clay = rgb(0xD97757)
+
+    static func rgb(_ hex: Int) -> NSColor {
+        NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+    }
+
+    /// How much everything moves up to leave the foot free.
+    static var raise: CGFloat { Theme.isLine ? 2 : 0 }
+    /// The lower one of two lines of text.
+    static var raiseLower: CGFloat { Theme.isLine ? 3 : 0 }
 
     /// The ground of a button. Without tiles only a finger, or something that is switched on, shows.
     static func fill(_ color: NSColor) -> NSColor {
@@ -35,11 +46,37 @@ extension NSView {
     /// The colour of a state where there is no tile to carry it.
     static func color(_ activity: ClaudeActivity) -> NSColor {
         switch activity {
-        case .waitingForUser: Theme.isDots ? signal : .systemOrange
-        case .failed: Theme.isDots ? signal : .systemRed
-        case .finished: Theme.isDots ? NSColor(white: 0.8, alpha: 1) : .systemGreen
+        case .waitingForUser: Theme.isDots ? signal : amber
+        case .failed: Theme.isDots ? signal : red
+        case .finished: Theme.isDots ? NSColor(white: 0.8, alpha: 1) : green
         case .thinking, .usingTool: .white
         case .sleeping: NSColor(white: 0.5, alpha: 1)
+        }
+    }
+
+    static func color(_ level: SystemLevel) -> NSColor { level == .brightness ? sun : blue }
+
+    static func color(_ sky: Sky, day: Bool) -> NSColor {
+        if sky.isWet { return blue }
+        return [.clear, .fair].contains(sky) ? day ? sun : violet : NSColor(white: 0.6, alpha: 1)
+    }
+
+    /// The main colour of a cover, bright enough to glow.
+    static func glow(_ cover: NSColor) -> NSColor {
+        guard let c = cover.usingColorSpace(.sRGB), c.saturationComponent > 0.12 else { return rgb(0xE98BB8) }
+        return NSColor(hue: c.hueComponent, saturation: min(0.62, max(0.42, c.saturationComponent)), brightness: 0.95, alpha: 1)
+    }
+
+    /// A percentage as a picture.
+    static func number(_ value: Int) -> CGImage? {
+        if Theme.isDots { return Dots.image(Dots.digits("\(value)"), color: PlainFaces.white) }
+        let text = NSAttributedString(string: "\(value)", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .medium), .foregroundColor: NSColor.white])
+        let size = text.size()
+        return Dots.picture(CGSize(width: size.width.rounded(.up) + 1, height: size.height.rounded(.up))) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: $0, flipped: false)
+            text.draw(at: .zero)
+            NSGraphicsContext.restoreGraphicsState()
         }
     }
 
@@ -47,75 +84,42 @@ extension NSView {
 
     /// Beside the picture there is a gauge, if the key has a level and room for it.
     static func face(in key: CGRect, gauge: Bool) -> CGPoint {
-        CGPoint(x: key.midX - (gauge && hasGauge(key) ? 13 : 0), y: key.midY)
+        CGPoint(x: key.midX - (gauge && Theme.isDots && hasGauge(key) ? 13 : 0), y: key.midY + raise)
     }
-    static func gauge(in key: CGRect) -> CGRect { CGRect(x: key.midX + 9, y: key.minY, width: 21, height: key.height) }
-    static func hasGauge(_ key: CGRect) -> Bool { Theme.isDots && key.width >= 66 }
+    static func gauge(in key: CGRect) -> CGRect {
+        Theme.isDots ? CGRect(x: key.midX + 9, y: key.minY, width: 21, height: key.height) : key.insetBy(dx: 7, dy: 0)
+    }
+    static func hasGauge(_ key: CGRect) -> Bool { !Theme.hasTiles && (key.width >= 66 || !Theme.isDots) }
 }
 
-/// A level without a tile: what is reached is lit, the rest is dim.
-final class Rail: CALayer {
-    enum Shape { case flat, ramp }
-    private(set) var part: CGFloat = 0
-    private let shape: Shape
-    private let lit = CALayer()
-    private var drawn = CGSize.zero
-    var color = CGColor.white { didSet { withoutAnimation { lit.backgroundColor = color } } }
+/// A view with a line at its foot, which grows and shrinks along with it.
+protocol Footed: NSView {
+    var foot: Foot? { get }
+}
 
-    init(_ shape: Shape) {
-        self.shape = shape
-        super.init()
-        lit.anchorPoint = .zero
-        lit.backgroundColor = color
-        addSublayer(lit)
-    }
-    override init(layer: Any) {
-        shape = (layer as? Rail)?.shape ?? .flat
-        super.init(layer: layer)
-    }
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+@MainActor extension Foot {
+    /// Already in its new width, it comes from another one.
+    func come(by more: CGFloat, _ pace: Motion.Pace) { come(width: bounds.width + more, part: part, pace) }
+    func come(part old: CGFloat, _ pace: Motion.Pace) { come(width: bounds.width, part: old, pace) }
 
-    private var width: CGFloat { (bounds.width * part / Dots.pitch).rounded() * Dots.pitch }
-
-    func show(_ new: Double) {
-        part = CGFloat(min(1, max(0, new)))
-        withoutAnimation { lit.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height) }
-    }
-
-    /// It already shows its level; the picture comes from an old one.
-    @MainActor func come(from old: CGFloat, _ pace: Motion.Pace) {
-        Motion.follow(lit, "bounds.size.width", by: bounds.width * old - lit.bounds.width, pace)
-    }
-
-    func place(_ new: CGRect) {
-        withoutAnimation {
-            frame = new
-            backgroundColor = CGColor(gray: 1, alpha: 0.2)
-            if drawn != new.size {
-                drawn = new.size
-                let count = Int(new.width / Dots.pitch), mask = CALayer()
-                mask.anchorPoint = .zero
-                mask.contentsScale = 2
-                mask.contents = Dots.columns(count) { i in self.shape == .flat ? 1 : count < 12 ? i + 3 : 1 + i * 10 / count }
-                mask.bounds = CGRect(x: 0, y: 0, width: CGFloat(count) * Dots.pitch, height: 30)
-                self.mask = mask
-            }
-        }
-        show(Double(part))
+    private func come(width: CGFloat, part old: CGFloat, _ pace: Motion.Pace) {
+        guard !isHidden else { return }
+        for move in offsets(width: width, part: old) { Motion.follow(move.layer, move.path, by: move.by, pace) }
     }
 }
 
 /// A line of text in the current theme's font.
 final class Label: NSTextField, Themed {
-    private var size: CGFloat = 13, weight = NSFont.Weight.medium, digits = false
+    private var size: CGFloat = 13, open: CGFloat = 13, weight = NSFont.Weight.medium, digits = false
 
-    convenience init(_ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor = .white, digits: Bool = false) {
+    /// `open` is the size where no tile takes room.
+    convenience init(_ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor = .white, digits: Bool = false, open: CGFloat? = nil) {
         self.init(labelWithString: "")
-        (self.size, self.weight, self.digits) = (size, weight, digits)
+        (self.size, self.open, self.weight, self.digits) = (size, open ?? size, weight, digits)
         textColor = color
         lineBreakMode = .byTruncatingTail
         themeChanged()
     }
 
-    func themeChanged() { font = Look.font(size, weight, digits: digits) }
+    func themeChanged() { font = Look.font(Theme.isLine ? open : size, weight, digits: digits) }
 }

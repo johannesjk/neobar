@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import Shared
 
 /// Movements that may be interrupted at any time: each one is added on top of those still running,
 /// so a change of direction keeps its momentum. All of them end by themselves.
@@ -31,6 +32,7 @@ import QuartzCore
         let new = view.frame, anchor = layer.anchorPoint.x
         follow(layer, "position.x", by: old.minX - new.minX + anchor * (old.width - new.width), pace)
         follow(layer, "bounds.size.width", by: old.width - new.width, pace)
+        if !Theme.isDots { (view as? Footed)?.foot?.come(by: old.width - new.width, pace) }
     }
 
     /// Starts `offset` away from where the layer already is.

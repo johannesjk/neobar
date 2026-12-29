@@ -4,7 +4,7 @@ import Shared
 
 /// A large coloured key with a little character on it. Tells a tap from a slide: a finger that rests
 /// for a moment or moves sideways slides, and may then leave the key.
-final class FaceKey: NSView, FingerFollower {
+final class FaceKey: NSView, FingerFollower, Footed {
     enum Slide { case began, moved(CGFloat), ended }
 
     var onTouch: (() -> Void)?
@@ -20,12 +20,10 @@ final class FaceKey: NSView, FingerFollower {
     private let light = CALayer()
     private let pictureSize: CGSize
     /// The level beside the picture, where the theme shows one.
-    private lazy var gauge: Rail = {
-        let rail = Rail(.ramp)
-        layer?.insertSublayer(rail, below: light)
-        return rail
-    }()
+    private(set) var foot: Foot?
     private var level: Double?
+    /// Off for a picture as high as the bar.
+    var raises = true
 
     private var touchID: (any NSObjectProtocol)?
     private(set) var startX: CGFloat = 0
@@ -63,30 +61,33 @@ final class FaceKey: NSView, FingerFollower {
 
     func show(_ image: CGImage?) { withoutAnimation { picture.contents = image } }
 
-    func show(level new: Double) {
+    func show(level new: Double, _ color: NSColor) {
+        if foot == nil {
+            let new = Foot(.key)
+            layer?.insertSublayer(new, below: light)
+            foot = new
+        }
         level = new
-        placeGauge()
+        foot?.color = color.cgColor
+        foot?.show(new)
+        placeFoot()
     }
 
-    private func placeGauge() {
-        guard let level, Theme.isDots else {
-            if level != nil { withoutAnimation { gauge.isHidden = true } }
-            return
-        }
-        let fits = Look.hasGauge(bounds)
-        gauge.show(level)
-        gauge.place(Look.gauge(in: bounds))
-        withoutAnimation { gauge.isHidden = !fits }
+    private func placeFoot() {
+        guard let foot, !Theme.hasTiles else { foot?.arrange(); return }
+        foot.place(Look.gauge(in: bounds))
+        withoutAnimation { foot.isHidden = !Look.hasGauge(bounds) }
     }
 
     override func layout() {
         super.layout()
-        placeGauge()
+        placeFoot()
         withoutAnimation {
             ground.frame = bounds
             light.frame = bounds
             picture.bounds = CGRect(origin: .zero, size: pictureSize)
             picture.position = Look.face(in: bounds, gauge: level != nil)
+            if !raises { picture.position.y = bounds.midY }
         }
     }
 
@@ -100,7 +101,7 @@ final class FaceKey: NSView, FingerFollower {
         }
         let place = Look.face(in: CGRect(origin: .zero, size: old.size), gauge: level != nil).x
         Motion.follow(picture, "position.x", by: place - picture.position.x, pace)
-        if level != nil, Look.hasGauge(bounds), !Look.hasGauge(old) { Motion.follow(gauge, "opacity", by: -1, .ease(0.3), delay: 0.1) }
+        if level != nil, Look.hasGauge(bounds), !Look.hasGauge(CGRect(origin: .zero, size: old.size)) { Motion.follow(foot ?? picture, "opacity", by: -1, .ease(0.3), delay: 0.1) }
     }
 
     // MARK: Touches

@@ -28,7 +28,7 @@ final class VideoBarView: NSView, Themed {
     /// The card's own ground, seen while folded, so that the two can swap unnoticed.
     private let cardGround = CALayer(), cover = CALayer(), mirrored = CALayer()
     private let picture = CALayer()
-    private let title = VideoBarView.label(13, .semibold, 1), detail = VideoBarView.label(11, .regular, 0.74)
+    private let title = VideoBarView.label(13, .semibold, 1, open: 14.5), detail = VideoBarView.label(11, .regular, 0.74, open: 10.5)
     private let left = VideoBarView.label(12, .semibold, 1), end = VideoBarView.label(11, .regular, 0.74)
     private let line = VideoLine()
     private let back = PillButton(symbol: "gobackward.10", label: "10 Sekunden zurück")
@@ -107,8 +107,8 @@ final class VideoBarView: NSView, Themed {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private static func label(_ size: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat) -> NSTextField {
-        Label(size, weight, NSColor(white: 1, alpha: alpha), digits: true)
+    private static func label(_ size: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat, open: CGFloat? = nil) -> NSTextField {
+        Label(size, weight, NSColor(white: 1, alpha: alpha), digits: true, open: open)
     }
 
     // MARK: Content
@@ -155,7 +155,7 @@ final class VideoBarView: NSView, Themed {
             picture.contents = isDots ? image.flatMap { Dots.coarse($0, CGSize(width: 54, height: 30)) } : image
             picture.magnificationFilter = isDots ? .nearest : .linear
             picture.mask = isDots ? Dots.mask() : nil
-            picture.cornerRadius = isDots ? 0 : 7
+            picture.cornerRadius = isDots ? 0 : Theme.isLine ? 4 : 7
             picture.backgroundColor = image == nil ? NSColor.pill.cgColor : nil
         }
         guard fades, window != nil, !Motion.isReduced else { return }
@@ -352,7 +352,7 @@ final class VideoBarView: NSView, Themed {
         let stays = open && isOpen
         let buttons = [back, forward, captions, speed], times = [left, end]
         let travellers: [NSView] = [title, detail, playPause] + buttons + (stays ? times : [])
-        let old = frame, oldFrames = travellers.map(\.frame), oldPicture = picture.frame.width, oldLine = line.frame
+        let old = frame, oldFrames = travellers.map(\.frame), oldPicture = picture.frame, oldLine = line.frame
         let alphas = fading.map(\.alphaValue)
         if !open { dropTouches() }
         isOpen = open
@@ -377,7 +377,9 @@ final class VideoBarView: NSView, Themed {
         let pace = pace ?? Self.pace(opens: open)
         Motion.slide(self, from: old, pace)
         for (view, frame) in zip(travellers, oldFrames) where view.frame != frame { Motion.slide(view, from: frame, pace) }
-        let more = oldPicture - picture.frame.width
+        let more = oldPicture.width - picture.frame.width
+        Motion.follow(picture, "bounds.size.height", by: oldPicture.height - picture.frame.height, pace)
+        Motion.follow(picture, "position.y", by: oldPicture.midY - picture.frame.midY, pace)
         Motion.follow(picture, "bounds.size.width", by: more, pace)
         Motion.follow(picture, "position.x", by: more / 2, pace)
         if stays, let layer = line.layer, line.frame.width > 1 {
@@ -443,7 +445,7 @@ final class VideoBarView: NSView, Themed {
         super.layout()
         let height = bounds.height
         if isOpen { openWidth = bounds.width }
-        withoutAnimation { picture.frame = CGRect(x: 0, y: 0, width: isOpen ? Self.pictureSize.width : height, height: height) }
+        withoutAnimation { picture.frame = isOpen ? CGRect(origin: .zero, size: Self.pictureSize) : MusicCard.coverPlace }
         let width: CGFloat = isNarrow ? 40 : Self.button
         var x = openWidth
         for button in [speed, captions, forward, playPause, back] {
@@ -455,8 +457,8 @@ final class VideoBarView: NSView, Themed {
         }
         let time: CGFloat = 102, start = Self.pictureSize.width + 8
         if fits(left) { x -= time }
-        left.frame = NSRect(x: x, y: 13, width: time - 2, height: 16)
-        end.frame = NSRect(x: x, y: 1, width: time - 2, height: 14)
+        left.frame = NSRect(x: x, y: 13 + Look.raise, width: time - 2, height: 16)
+        end.frame = NSRect(x: x, y: 1 + Look.raiseLower, width: time - 2, height: 14)
         x -= 10
         // Without a line the words get its place.
         let words = hasLine ? min(150, ((x - start) * 0.34).rounded()) : max(0, x - start)
@@ -473,9 +475,9 @@ final class VideoBarView: NSView, Themed {
         } else if wordsCoverKeys {
             place = NSRect(x: line.frame.maxX + 12, y: 0, width: max(0, openWidth - line.frame.maxX - 20), height: 0)
         }
-        title.frame = NSRect(x: place.minX, y: single ? 7 : 13, width: place.width, height: 16)
-        detail.frame = NSRect(x: place.minX, y: 1, width: place.width, height: 14)
-        mark.setFrameOrigin(NSPoint(x: ((playPause.frame.width - mark.frame.width) / 2).rounded(), y: (height - mark.frame.height) / 2))
+        title.frame = NSRect(x: place.minX, y: (single ? 7 : 13) + Look.raise, width: place.width, height: 17)
+        detail.frame = NSRect(x: place.minX, y: 1 + Look.raiseLower, width: place.width, height: 14)
+        mark.setFrameOrigin(NSPoint(x: ((playPause.frame.width - mark.frame.width) / 2).rounded(), y: (height - mark.frame.height) / 2 - Look.raise))
         withoutAnimation {
             for view in fading where view.alphaValue != shownAlpha(view) { view.alphaValue = shownAlpha(view) }
         }

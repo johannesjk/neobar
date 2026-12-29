@@ -110,6 +110,7 @@ final class HomeBarView: NSView {
         video.alphaValue = 0
         video.isHidden = true
         budsKey.isHidden = true
+        budsKey.raises = false
         budsKey.alphaValue = 0
         budsKey.onTap = { [weak self] in self?.showBuds(true) }
         budsView.alphaValue = 0
@@ -971,7 +972,7 @@ final class HomeBarView: NSView {
             guard shownSteps[level] != step else { continue }
             shownSteps[level] = step
             key.show(LevelFace.draw(level, step: step))
-            key.show(level: value)
+            key.show(level: value, Look.color(level))
         }
     }
 

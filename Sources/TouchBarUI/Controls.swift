@@ -120,7 +120,9 @@ final class TouchSensor: NSGestureRecognizer {
 
 /// Flat rounded button. Its size never depends on its content, so a new title
 /// redraws only this button and moves nothing.
-final class PillButton: NSButton, FingerFollower, Themed {
+final class PillButton: NSButton, FingerFollower, Themed, Footed {
+    /// Belongs to what is shown inside, which also places it.
+    weak var foot: Foot?
     var fillColor: NSColor { didSet { if fillColor != oldValue { updateColor() } } }
     private let symbol = SymbolLayer(nil)
     private let label = NSTextField(labelWithString: "")
@@ -210,17 +212,18 @@ final class PillButton: NSButton, FingerFollower, Themed {
     /// The label must not swallow touches.
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
+    // The view is flipped: up is less.
     override func layout() {
         super.layout()
         let height = label.intrinsicContentSize.height
-        let y = ((bounds.height - height) / 2).rounded()
+        let y = ((bounds.height - height) / 2).rounded() - Look.raise
         guard symbol.contents != nil, !label.stringValue.isEmpty else {
-            withoutAnimation { symbol.frame = bounds }
+            withoutAnimation { symbol.frame = bounds.offsetBy(dx: 0, dy: -Look.raise) }
             label.frame = NSRect(x: Self.padding, y: y, width: max(0, bounds.width - 2 * Self.padding), height: height)
             return
         }
         withoutAnimation {
-            symbol.frame = NSRect(x: Self.padding, y: 0, width: Self.iconWidth, height: bounds.height)
+            symbol.frame = NSRect(x: Self.padding, y: -Look.raise, width: Self.iconWidth, height: bounds.height)
         }
         let x = Self.padding + Self.iconWidth
         label.frame = NSRect(x: x, y: y, width: max(0, bounds.width - x - Self.padding), height: height)
@@ -323,7 +326,7 @@ final class ArtworkView: NSView, Themed {
             layer?.contents = isDots ? style.thumbnail.flatMap { Dots.coarse($0, CGSize(width: 30, height: 30)) } : style.thumbnail
             layer?.backgroundColor = Theme.hasTiles ? style.color.cgColor : nil
             layer?.mask = isDots && style.thumbnail != nil ? Dots.mask() : nil
-            layer?.cornerRadius = isDots ? 0 : radius
+            layer?.cornerRadius = isDots ? 0 : Theme.isLine ? 4 : radius
             symbol.contents = whiteSymbol("music.note", size: 13, weight: .semibold)
             symbol.isHidden = style.thumbnail != nil
         }

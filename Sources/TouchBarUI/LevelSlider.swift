@@ -29,7 +29,7 @@ final class LevelSlider: NSView, FingerFollower {
     private let skin = CAGradientLayer()
     private let face = CALayer()
     /// Without tiles: the level as a number and a rail beside a face that stays where it is.
-    private let scale = CALayer(), number = CALayer(), rail = Rail(.ramp), keyRail = Rail(.ramp)
+    private let scale = CALayer(), number = CALayer(), rail = Foot(.slider), keyRail = Foot(.key)
     /// The visible part.
     private let pill = CALayer()
     private var folded: CGRect?
@@ -100,7 +100,7 @@ final class LevelSlider: NSView, FingerFollower {
         guard window != nil, !Motion.isReduced else { return }
         let pace = followPace(at: ProcessInfo.processInfo.systemUptime)
         guard Theme.hasTiles else {
-            rail.come(from: oldPart, pace)
+            rail.come(part: oldPart, pace)
             return
         }
         Motion.follow(face, "position.x", by: oldFace - face.position.x, pace)
@@ -272,7 +272,7 @@ final class LevelSlider: NSView, FingerFollower {
             // The gradient belongs to the whole track, so it is uncovered rather than stretched.
             cover.frame = CGRect(x: x + Self.knob / 2, y: 0, width: max(0, bounds.width - x - Self.knob / 2), height: bounds.height)
             face.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
-            face.position = CGPoint(x: folded.map { Look.face(in: $0, gauge: true).x } ?? (Theme.hasTiles ? x : 0) + Self.knob / 2, y: bounds.midY)
+            face.position = CGPoint(x: folded.map { Look.face(in: $0, gauge: true).x } ?? (Theme.hasTiles ? x : 0) + Self.knob / 2, y: bounds.midY + Look.raise)
             let visible = folded ?? bounds
             for layer in [pill, skin] {
                 layer.bounds = CGRect(origin: .zero, size: visible.size)
@@ -296,14 +296,16 @@ final class LevelSlider: NSView, FingerFollower {
     private func placeScale() {
         scale.opacity = folded == nil ? 1 : 0
         let start: CGFloat = 96, shown = muted ? 0 : value
-        number.frame = CGRect(x: 38, y: 0, width: 54, height: bounds.height)
+        number.frame = CGRect(x: 38, y: Look.raise, width: 54, height: bounds.height)
         let percent = Int((shown * 100).rounded())
         if percent != shownPercent {
             shownPercent = percent
-            number.contents = Dots.image(Dots.digits("\(percent)"), color: PlainFaces.white)
+            number.contents = Look.number(percent)
         }
+        let color = Look.color(level).cgColor
+        (rail.color, keyRail.color) = (color, color)
         rail.show(shown)
-        rail.place(CGRect(x: start, y: 0, width: max(0, ((bounds.width - start) / Dots.pitch).rounded(.down) * Dots.pitch), height: bounds.height))
+        rail.place(!Theme.isDots ? bounds.insetBy(dx: 2, dy: 0) : CGRect(x: start, y: 0, width: max(0, ((bounds.width - start) / Dots.pitch).rounded(.down) * Dots.pitch), height: bounds.height))
         keyRail.show(shown)
         if let folded {
             keyRail.place(Look.gauge(in: CGRect(origin: .zero, size: folded.size)))

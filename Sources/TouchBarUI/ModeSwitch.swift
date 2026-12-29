@@ -80,6 +80,13 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
                 row.contents = Dots.columns(340) { _ in 1 }
                 ground.mask = row
             }
+            if Theme.isLine {
+                ground.colors = [Look.blue.cgColor, Look.blue.cgColor]
+                let line = CALayer()
+                line.backgroundColor = .white
+                line.frame = CGRect(x: 0, y: 0.5, width: 1020, height: 2)
+                ground.mask = line
+            }
             for (i, mode) in Self.modes.enumerated() {
                 let image = whiteSymbol(mode.symbol, size: Theme.isDots ? 10 : 15, weight: .semibold)
                 icons[i].contents = image
@@ -127,9 +134,9 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
             let width = icon.bounds.width + 6 + nameWidths[i]
             let iconX = isWide ? rect.midX - width / 2 + icon.bounds.width / 2 : rect.midX
             withoutAnimation {
-                icon.position.y = rect.midY
+                icon.position.y = rect.midY + Look.raise
                 name.bounds = CGRect(x: 0, y: 0, width: nameWidths[i], height: 18)
-                name.position.y = rect.midY
+                name.position.y = rect.midY + Look.raise
             }
             set(icon, "position.x", iconX)
             set(name, "position.x", iconX + icon.bounds.width / 2 + 6 + nameWidths[i] / 2)
