@@ -22,12 +22,16 @@
     const now = player();
     const video = attempt(() => now.getVideoData());
     const response = attempt(() => now.getPlayerResponse());
+    const progress = attempt(() => now.getProgressState());
     const id = String(video?.video_id ?? '');
     document.dispatchEvent(new CustomEvent('neobar-answer', { detail: JSON.stringify({
       id,
       title: String(video?.title ?? '').slice(0, 300),
       author: String(video?.author ?? '').slice(0, 300),
       isLive: video?.isLive === true,
+      // Not from the media element, whose time may run on across videos and ads.
+      position: progress?.current ?? null,
+      duration: progress?.duration ?? null,
       captions: response?.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length
         ? attempt(() => now.isSubtitlesOn()) : null,
       chapters: attempt(() => chapters(id)) ?? [],
