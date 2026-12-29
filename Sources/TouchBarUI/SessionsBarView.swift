@@ -293,10 +293,9 @@ final class SessionChipFace: NSView {
         foot.place(bounds.insetBy(dx: Theme.isLight ? 0 : 6, dy: 0))
         var x: CGFloat = 26
         if Theme.isDots {
-            // Signs differ in width, the words follow them.
-            let wide = (mark.contents as! CGImage?).map { CGFloat($0.width) / 2 } ?? 0
-            withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: wide, height: bounds.height) }
-            x = wide + 10
+            // Every sign has the same room, so the words begin alike.
+            withoutAnimation { mark.frame = CGRect(x: 4, y: 0, width: Dots.height, height: bounds.height) }
+            x = 4 + Dots.height + 7
         }
         if Theme.hasFoot { x = Theme.isLight ? 8 : 4 }
         let width = max(0, bounds.width - x - 4)

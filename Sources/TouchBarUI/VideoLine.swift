@@ -109,7 +109,7 @@ final class VideoLine: NSView, FingerFollower, Themed {
         guard bounds.width > 2 * half else { return }
         let line = CGMutablePath(), hill = CGMutablePath()
         let hasHeat = !details.heat.isEmpty
-        let y = hasHeat ? Self.base : Theme.isDots ? 4 * Dots.pitch : Theme.isLine ? Self.base : ((bounds.height - Self.thickness) / 2).rounded()
+        let y = hasHeat ? Self.base : Theme.isDots ? Dots.foot + 4 * Dots.pitch : Theme.isLine ? Self.base : ((bounds.height - Self.thickness) / 2).rounded()
         var starts = duration > 0 ? details.chapters.map { min(1, $0.start / duration) } : []
         if starts.first != 0 { starts.insert(0, at: 0) }
         for (i, start) in starts.enumerated() {

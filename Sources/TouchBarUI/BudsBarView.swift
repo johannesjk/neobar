@@ -249,11 +249,7 @@ final class BudMeter: NSView, Themed {
         self.name = name
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 30))
         wantsLayer = true
-        // From the top, clockwise.
-        let circle = CGMutablePath()
-        circle.addArc(center: CGPoint(x: 12, y: 12), radius: 10.4, startAngle: .pi / 2, endAngle: -1.5 * .pi, clockwise: true)
         for shape in [track, ring] {
-            shape.path = circle
             shape.fillColor = nil
             shape.lineWidth = 2.6
             shape.lineCap = .round
@@ -298,9 +294,13 @@ final class BudMeter: NSView, Themed {
 
     private func draw() {
         let isLow = shown.map { $0.level <= 20 && !$0.isCharging } ?? false
+        // From the top, clockwise. Of lamps it is as high as every sign.
+        let radius: CGFloat = Theme.isDots ? 12.2 : 10.4, circle = CGMutablePath()
+        circle.addArc(center: CGPoint(x: 12, y: 12), radius: radius, startAngle: .pi / 2, endAngle: -1.5 * .pi, clockwise: true)
         withoutAnimation {
             for shape in [track, ring] {
-                shape.lineDashPattern = Theme.isDots ? [0.001, NSNumber(value: 10.4 * 2 * Double.pi / 22 - 0.001)] : nil
+                shape.path = circle
+                shape.lineDashPattern = Theme.isDots ? [0.001, NSNumber(value: Double(radius) * 2 * .pi / 26 - 0.001)] : nil
                 shape.lineWidth = Theme.isDots ? 2.3 : 2.6
             }
             ring.strokeColor = Theme.isDots ? isLow ? Look.signal.cgColor : .white : isLow ? CGColor(srgbRed: 1, green: 0.35, blue: 0.30, alpha: 1) : CGColor(srgbRed: 0.30, green: 0.85, blue: 0.48, alpha: 1)

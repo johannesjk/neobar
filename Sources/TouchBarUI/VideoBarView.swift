@@ -54,7 +54,7 @@ final class VideoBarView: NSView, Themed, Footed {
     private var asked: Int?
 
     static let rates = [1, 1.25, 1.5, 2]
-    private static var pictureSize: CGSize { Theme.isDots ? CGSize(width: 14 * Dots.pitch, height: Dots.height) : CGSize(width: 53, height: 30) }
+    private static var pictureSize: CGSize { Theme.isDots ? CGSize(width: 16 * Dots.pitch, height: Dots.height) : CGSize(width: 53, height: 30) }
     private static let button: CGFloat = 46
     private static let gap: CGFloat = 6
 
@@ -159,7 +159,7 @@ final class VideoBarView: NSView, Themed, Footed {
         withoutAnimation {
             picture.contents = isDots ? image.flatMap { Dots.coarse($0, Self.pictureSize) } : image
             picture.magnificationFilter = isDots ? .nearest : .linear
-            picture.mask = isDots ? Dots.mask() : nil
+            picture.mask = isDots ? Dots.mask(foot: 0) : nil
             picture.cornerRadius = isDots ? 0 : Theme.hasFoot ? 4 : 7
             picture.backgroundColor = image == nil ? NSColor.pill.cgColor : nil
         }

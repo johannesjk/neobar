@@ -325,7 +325,7 @@ final class ArtworkView: NSView, Themed {
             layer?.magnificationFilter = isDots ? .nearest : .linear
             layer?.contents = isDots ? style.thumbnail.flatMap { Dots.coarse($0, CGSize(width: Dots.height, height: Dots.height)) } : style.thumbnail
             layer?.backgroundColor = Theme.hasTiles ? style.color.cgColor : nil
-            layer?.mask = isDots && style.thumbnail != nil ? Dots.mask() : nil
+            layer?.mask = isDots && style.thumbnail != nil ? Dots.mask(foot: 0) : nil
             layer?.cornerRadius = isDots ? 0 : Theme.hasFoot ? 4 : radius
             symbol.contents = whiteSymbol("music.note", size: 13, weight: .semibold)
             symbol.isHidden = style.thumbnail != nil

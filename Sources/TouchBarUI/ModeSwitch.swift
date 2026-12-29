@@ -113,7 +113,7 @@ final class ModeSwitch: NSView, FingerFollower, Themed {
     /// The places of all four, with `wide` as the one with its name.
     private func places(_ wide: BudsState.Mode?) -> [CGRect] {
         let count = CGFloat(Self.modes.count)
-        let small = wide == nil ? bounds.width / count : max(30, min(62, (bounds.width - (Theme.isDots ? 164 : 142)) / (count - 1)))
+        let small = wide == nil ? bounds.width / count : max(30, min(62, (bounds.width - (Theme.isDots ? 172 : 142)) / (count - 1)))
         var x: CGFloat = 0
         return Self.modes.map { mode in
             let width = mode == wide ? bounds.width - small * (count - 1) : small

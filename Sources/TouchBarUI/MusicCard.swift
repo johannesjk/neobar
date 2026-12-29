@@ -52,7 +52,7 @@ final class MusicCard: NSView, FingerFollower, Themed, Footed {
     private var buttons: [PillButton] { extras + [playPause] }
 
     private static let buttonWidth: CGFloat = 46
-    static var wordsX: CGFloat { Theme.isLight || Theme.isDots ? 34 : Theme.isLine ? 31 : 38 }
+    static var wordsX: CGFloat { Theme.isDots ? 36 : Theme.isLight ? 34 : Theme.isLine ? 31 : 38 }
     /// The cover on a folded card.
     static var coverPlace: CGRect { Theme.isDots ? CGRect(x: 0, y: Dots.foot, width: Dots.height, height: Dots.height) : Theme.hasFoot ? Theme.isLight ? CGRect(x: 4, y: 4.5, width: 22, height: 22) : CGRect(x: 0, y: 6, width: 23, height: 23) : CGRect(x: 0, y: 0, width: 30, height: 30) }
     /// On a folded card of this width.
