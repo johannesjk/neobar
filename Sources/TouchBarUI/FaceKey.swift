@@ -116,7 +116,7 @@ final class FaceKey: NSView {
 
     func hop() {
         guard mayMove else { return }
-        picture.add(bounce(from: 0.7), forKey: "hop")
+        Motion.squeeze(picture, to: 0.82)
     }
 
     /// The camera's flash.
@@ -139,17 +139,6 @@ final class FaceKey: NSView {
         film.duration = duration
         picture.add(film, forKey: "film")
     }
-}
-
-func bounce(from scale: CGFloat) -> CASpringAnimation {
-    let spring = CASpringAnimation(keyPath: "transform.scale")
-    spring.fromValue = scale
-    spring.toValue = 1
-    spring.damping = 9
-    spring.stiffness = 320
-    spring.mass = 0.8
-    spring.duration = 0.45
-    return spring
 }
 
 /// The camera character, 40 x 30 points at 2x.

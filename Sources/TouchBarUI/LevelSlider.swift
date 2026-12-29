@@ -5,6 +5,7 @@ import QuartzCore
 /// a singer whose mouth opens with the volume. Moves only with the finger; at rest nothing runs.
 final class LevelSlider: NSView {
     private static let knob: CGFloat = 30
+    static let keyRadius: CGFloat = 10
 
     var level: SystemLevel { didSet { if level != oldValue { restyle() } } }
     /// A finger landed, or the slider reached one of its ends.
@@ -16,7 +17,13 @@ final class LevelSlider: NSView {
 
     private let track = CAGradientLayer()
     private let cover = CALayer()
+    /// The key's colours, over the track while folded.
+    private let skin = CAGradientLayer()
     private let face = CALayer()
+    /// The visible part.
+    private let pill = CALayer()
+    private var folded: CGRect?
+    private var shownTick: Int?
     private(set) var value: Double = 0
     private var muted = false
     private var shownFace: Int?
@@ -33,13 +40,18 @@ final class LevelSlider: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
         allowedTouchTypes = .direct
         wantsLayer = true
-        layer?.roundCorners(15)
-        layer?.masksToBounds = true
-        track.startPoint = CGPoint(x: 0, y: 0.5)
-        track.endPoint = CGPoint(x: 1, y: 0.5)
+        pill.backgroundColor = .black
+        pill.cornerCurve = .continuous
+        pill.cornerRadius = 15
+        layer?.mask = pill
+        for gradient in [track, skin] {
+            gradient.startPoint = CGPoint(x: 0, y: 0.5)
+            gradient.endPoint = CGPoint(x: 1, y: 0.5)
+        }
+        skin.opacity = 0
         cover.backgroundColor = NSColor(white: 0.15, alpha: 1).cgColor
         face.contentsScale = 2
-        [track, cover, face].forEach { layer?.addSublayer($0) }
+        [track, cover, skin, face].forEach { layer?.addSublayer($0) }
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
         restyle()
@@ -67,7 +79,6 @@ final class LevelSlider: NSView {
     func begin() {
         guard refresh() else { return }
         startValue = value
-        hop(from: 0.72)
     }
 
     /// `distance` in points since `begin`, `span` the distance for the whole range, `room` how far the
@@ -80,12 +91,12 @@ final class LevelSlider: NSView {
         muted = muted && next == 0
         value = next
         LevelDisplay.show(level, next, muted: muted)
-        let before = shownFace
+        let before = shownTick
         place()
         if next == 0 || next == 1 {
             onTouch?()
-            hop(from: 0.8)
-        } else if shownFace != before {
+            hop()
+        } else if shownTick != before {
             onTick?()
         }
     }
@@ -106,7 +117,7 @@ final class LevelSlider: NSView {
         SystemLevel.toggleMute()
         muted = SystemLevel.isMuted
         LevelDisplay.show(level, value, muted: muted)
-        hop(from: 0.72)
+        hop()
         place()
     }
 
@@ -119,6 +130,7 @@ final class LevelSlider: NSView {
         onTouch?()
         onUse?(true)
         begin()
+        hop()
     }
 
     override func touchesMoved(with event: NSEvent) {
@@ -152,6 +164,7 @@ final class LevelSlider: NSView {
     private func restyle() {
         withoutAnimation {
             track.colors = Self.colors(level)
+            skin.colors = Self.colors(level)
         }
         shownFace = nil
         setAccessibilityLabel(level == .brightness ? "Helligkeit" : "Lautstärke")
@@ -171,42 +184,66 @@ final class LevelSlider: NSView {
             // The gradient belongs to the whole track, so it is uncovered rather than stretched.
             cover.frame = CGRect(x: x + Self.knob / 2, y: 0, width: max(0, bounds.width - x - Self.knob / 2), height: bounds.height)
             face.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
-            face.position = CGPoint(x: x + Self.knob / 2, y: bounds.midY)
+            face.position = CGPoint(x: folded?.midX ?? x + Self.knob / 2, y: bounds.midY)
+            let visible = folded ?? bounds
+            for layer in [pill, skin] {
+                layer.bounds = CGRect(origin: .zero, size: visible.size)
+                layer.position = CGPoint(x: visible.midX, y: visible.midY)
+            }
+            pill.cornerRadius = folded == nil ? 15 : Self.keyRadius
+            skin.opacity = folded == nil ? 0 : 1
         }
-        // A new picture only every few percent.
-        let step = muted ? -1 : Int((value * 16).rounded())
+        shownTick = Int((value * 16).rounded())
+        // Fine enough that the face changes smoothly under the finger.
+        let step = muted ? 0 : LevelFace.step(value)
         if step != shownFace {
             shownFace = step
-            let image = LevelFace.draw(level, muted ? 0 : Double(step) / 16)
+            let image = LevelFace.draw(level, step: step)
             withoutAnimation { face.contents = image }
         }
         setAccessibilityValue(muted ? "stumm" : "\(Int((value * 100).rounded())) Prozent")
     }
 
-    /// The face travels from (or to) a place in the slider while the finger may already move it.
-    func travel(_ x: CGFloat, home: Bool, duration: TimeInterval, timing: CAMediaTimingFunction) {
-        let way = CABasicAnimation(keyPath: "position.x")
-        way.isAdditive = true
-        way.fromValue = home ? 0 : x - face.position.x
-        way.toValue = home ? x - face.position.x : 0
-        way.duration = duration
-        way.timingFunction = timing
-        way.fillMode = .forwards
-        way.isRemovedOnCompletion = !home
-        face.add(way, forKey: "travel")
+    // MARK: Growing out of a key and back
+
+    /// While folded the slider looks exactly like its key. `key` is that key's place, nil unfolds.
+    func fold(into key: CGRect?, animated: Bool) {
+        let target = key ?? bounds, faceX = face.position.x
+        folded = key
+        guard animated else {
+            for layer in [pill, skin, face] { layer.removeAllAnimations() }
+            place()
+            return
+        }
+        // Opening is quick to answer the finger, closing takes its time. The face lags a little and settles.
+        let edge: Motion.Pace = key == nil ? .spring(stiffness: 230, damping: 25) : .spring(stiffness: 150, damping: 20.5)
+        let friend: Motion.Pace = key == nil ? .spring(stiffness: 190, damping: 20) : .spring(stiffness: 135, damping: 16.5)
+        for layer in [pill, skin] {
+            Motion.glide(layer, "position.x", to: target.midX, edge)
+            Motion.glide(layer, "bounds.size.width", to: target.width, edge)
+        }
+        Motion.glide(pill, "cornerRadius", to: key == nil ? 15 : Self.keyRadius, .ease(0.25))
+        Motion.glide(skin, "opacity", to: key == nil ? 0 : 1, .ease(key == nil ? 0.24 : 0.3), delay: key == nil ? 0 : 0.1)
+        place()
+        let way = faceX - face.position.x
+        Motion.follow(face, "position.x", by: way, friend)
+        // It leans into the way and swells a little, more on a long way.
+        let lean = max(-1, min(1, way / 120)) * 0.3
+        Motion.pulse(face, "transform.rotation.z", [0, lean, -lean * 0.3, 0], times: [0, 0.3, 0.72, 1], duration: 0.62)
+        Motion.pulse(face, "transform.scale", [1, 1.12, 0.97, 1], times: [0, 0.32, 0.75, 1], duration: 0.62)
     }
 
-    func endTravel() { face.removeAnimation(forKey: "travel") }
-
-    /// One short bounce. Core Animation removes it at the end.
-    private func hop(from scale: CGFloat) {
+    private func hop() {
         guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        face.add(bounce(from: scale), forKey: "hop")
+        Motion.squeeze(face, to: 0.85)
     }
 }
 
 /// The faces, 30 points at 2x.
 enum LevelFace {
+    static func step(_ value: Double) -> Int { Int((value * 80).rounded()) }
+    static func draw(_ level: SystemLevel, step: Int) -> CGImage? { draw(level, Double(step) / 80) }
+
     static func draw(_ level: SystemLevel, _ value: Double) -> CGImage? {
         guard let c = CGContext(data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
