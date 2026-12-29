@@ -9,6 +9,8 @@ final class LevelSlider: NSView {
     var level: SystemLevel { didSet { if level != oldValue { restyle() } } }
     /// A finger landed, or the slider reached one of its ends.
     var onTouch: (() -> Void)?
+    /// The knob passed one of 16 steps.
+    var onTick: (() -> Void)?
     /// A finger is on the slider (true) or just left it (false).
     var onUse: ((Bool) -> Void)?
 
@@ -77,11 +79,14 @@ final class LevelSlider: NSView {
         level.set(next)
         muted = muted && next == 0
         value = next
+        let before = shownFace
+        place()
         if next == 0 || next == 1 {
             onTouch?()
             hop(from: 0.8)
+        } else if shownFace != before {
+            onTick?()
         }
-        place()
     }
 
     /// Normally even. Near the right end of the bar the way up is short: there it starts just as fine and
@@ -136,12 +141,15 @@ final class LevelSlider: NSView {
 
     // MARK: Looks
 
+    static func colors(_ level: SystemLevel) -> [CGColor] {
+        level == .brightness
+            ? [CGColor(srgbRed: 0.98, green: 0.42, blue: 0.24, alpha: 1), CGColor(srgbRed: 1.00, green: 0.82, blue: 0.30, alpha: 1)]
+            : [CGColor(srgbRed: 0.30, green: 0.45, blue: 1.00, alpha: 1), CGColor(srgbRed: 0.86, green: 0.42, blue: 0.96, alpha: 1)]
+    }
+
     private func restyle() {
         withoutAnimation {
-            track.colors = (level == .brightness
-                ? [NSColor(srgbRed: 0.98, green: 0.42, blue: 0.24, alpha: 1), NSColor(srgbRed: 1.00, green: 0.82, blue: 0.30, alpha: 1)]
-                : [NSColor(srgbRed: 0.30, green: 0.45, blue: 1.00, alpha: 1), NSColor(srgbRed: 0.86, green: 0.42, blue: 0.96, alpha: 1)])
-                .map(\.cgColor)
+            track.colors = Self.colors(level)
         }
         shownFace = nil
         setAccessibilityLabel(level == .brightness ? "Helligkeit" : "Lautstärke")
@@ -176,14 +184,7 @@ final class LevelSlider: NSView {
     /// One short bounce. Core Animation removes it at the end.
     private func hop(from scale: CGFloat) {
         guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        let spring = CASpringAnimation(keyPath: "transform.scale")
-        spring.fromValue = scale
-        spring.toValue = 1
-        spring.damping = 9
-        spring.stiffness = 320
-        spring.mass = 0.8
-        spring.duration = 0.45
-        face.add(spring, forKey: "hop")
+        face.add(bounce(from: scale), forKey: "hop")
     }
 }
 

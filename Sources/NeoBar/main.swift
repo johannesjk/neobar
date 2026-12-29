@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var latest: TypingContext?
     private var generation = 0
     private var warm = false
+    private var lastTick: TimeInterval = 0
     private var lastExternalApp: NSRunningApplication?
 
     private var enabled: Bool {
@@ -62,6 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         presenter.onTouch = { [weak self] feedback in
             guard let self, self.hapticsOn else { return }
+            guard feedback != .tick else {
+                // A fast slide would otherwise turn into one long buzz.
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - self.lastTick > 0.03 { TrackpadHaptics.shared.tap(.medium) }
+                self.lastTick = now
+                return
+            }
             TrackpadHaptics.shared.tap(.strong)
             // A second pulse sets the long press apart; there is no stronger single one.
             if feedback == .longPress {
@@ -78,7 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         presenter.onPrevious = { [weak self] in self?.music.previous() }
         presenter.setCompanionView(companion.view)
         if ControlStripLayout.isWanted { applyStrip(true) }
-        presenter.showsCamera = ControlStripLayout.isCompact
+        presenter.onToggleHome = { [weak self] in self?.toggleHome() }
+        updateHome(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         presenter.install()
 
         music.onChange = { [weak self] info in self?.presenter.showNowPlaying(info) }
@@ -157,7 +166,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         lastExternalApp = app
+        updateHome(app.bundleIdentifier)
     }
+
+    // MARK: Our bar or the front app's keys
+
+    /// Apps in which the user chose the app's own keys.
+    private var ownKeysApps: Set<String> {
+        get { Set(defaults.stringArray(forKey: "ownKeysApps") ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: "ownKeysApps") }
+    }
+
+    private func updateHome(_ bundleID: String?) {
+        presenter.homeHidden = bundleID.map(ownKeysApps.contains) ?? false
+    }
+
+    private func toggleHome() {
+        guard let id = lastExternalApp?.bundleIdentifier else { return }
+        var apps = ownKeysApps
+        if apps.remove(id) == nil { apps.insert(id) }
+        ownKeysApps = apps
+        updateHome(id)
+    }
+
+    @objc private func toggleHomeItem() { toggleHome() }
 
     private func update(_ context: TypingContext?) {
         generation += 1
@@ -231,6 +263,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.representedObject = id
             item.state = blockedApps.contains(id) ? .off : .on
         }
+        if let app = lastExternalApp, let id = app.bundleIdentifier {
+            add(menu, "NeoBar-Leiste in \(app.localizedName ?? id)", #selector(toggleHomeItem))
+                .state = ownKeysApps.contains(id) ? .off : .on
+        }
         if TrackpadHaptics.shared.isSupported {
             add(menu, "Vibration beim Antippen", #selector(toggleHaptics)).state = hapticsOn ? .on : .off
         }
@@ -239,7 +275,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 .state = ControlStripLayout.isCompact ? .on : .off
         }
         add(menu, "Musiksteuerung erlauben …", #selector(allowMusic))
-        add(menu, "Touch-Bar-Layout öffnen", #selector(openLayout))
         menu.addItem(.separator())
         add(menu, "Beenden und Touch Bar zurückgeben", #selector(quit))
     }
@@ -261,7 +296,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applyStrip(_ compact: Bool) {
         guard ControlStripLayout.setCompact(compact) else { return }
-        presenter.showsCamera = compact
         // The new Control Strip does not know our button yet.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             self?.presenter.uninstall()
@@ -269,7 +303,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     @objc private func allowMusic() { music.requestAutomationAccess() }
-    @objc private func openLayout() { presenter.showLayout() }
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func toggleSuggestions() {

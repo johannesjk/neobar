@@ -15,6 +15,9 @@ final class ClaudeBarView: NSView {
     var onTouch: (() -> Void)? { didSet { close.onTouch = onTouch } }
     let close = PillButton(symbol: "xmark", label: "Schließen", color: .pillStrong)
 
+    /// Without its own close button, inside the home bar.
+    var isEmbedded = false { didSet { close.isHidden = isEmbedded; needsLayout = true } }
+
     private var actions: [ClaudeAction] = []
     private var buttons: [PillButton] = []
     private var stop: PillButton?
@@ -84,7 +87,7 @@ final class ClaudeBarView: NSView {
 
         let plain = actions.filter { $0.id != Self.stopID }
         guard !plain.isEmpty else { return }
-        var x = Self.closeWidth + Self.gap
+        var x = isEmbedded ? 0 : Self.closeWidth + Self.gap
         let room = max(0, right - x - Self.gap * CGFloat(plain.count - 1))
 
         // The roomiest style that fits; if none does, the narrowest one, shrunk evenly.

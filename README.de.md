@@ -6,18 +6,18 @@ Eine kleine native Erweiterung für die Touch Bar des MacBook Pro. [English vers
 
 ## Was sie kann
 
-- **Männchen:** Ein kleiner Blumentopf zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet. Langes Drücken öffnet die Steuerung.
+- **Männchen:** Ein kleiner Blumentopf ganz rechts zeigt, ob Claude nachdenkt, arbeitet, fertig ist oder auf dich wartet, und wie viel deiner Limits verbraucht ist. Antippen wechselt zwischen der NeoBar-Leiste und den Tasten der App davor, NeoBar merkt sich das je App. Langes Drücken öffnet Claude.
 - **Projekt auf einen Blick:** Jedes Projekt hat seine eigene Farbe. Ändert sich etwas, färbt sich der Topf und zeigt kurz den Projektnamen und den Stand. Fragt Claude dich etwas, bleibt das stehen, bis du geantwortet hast.
-- **Alle Chats:** Antippen zeigt eine Taste je laufender Claude-Code-Sitzung auf diesem Mac, mit Projekt und Chat-Titel, falls es einen gibt. Ein Tipp darauf soll den Chat öffnen, das ist noch ungetestet. Läuft nichts, öffnet das Männchen die Claude-App. Sitzungen in der Cloud oder auf anderen Rechnern erscheinen nicht.
-- **Helligkeit und Lautstärke:** Zieh seitlich über das Männchen. Links beginnen regelt die Helligkeit, rechts die Lautstärke. Es öffnet sich ein bunter Slider mit einem Gesicht, das mitmacht. Neu, die Geste wird noch getestet.
-- **Steuerung:** Beide Slider, Medientasten und Screenshot in einer Leiste. Ein Tipp auf den Lautstärke-Slider schaltet stumm. Apples eigene Tasten für Helligkeit, Lautstärke und Screenshot lassen sich im Menü ausblenden. Dann sitzt eine kleine Kamera neben dem Männchen, die dieselbe Screenshot-Leiste öffnet. Beim Beenden holt NeoBar Apples Tasten zurück.
-- **Claude-Leiste:** Neuer Chat, neue Code-Sitzung, Stopp und ein Zeichen je laufender Sitzung, solange die Claude-App vorn ist. Daneben stehen deine Claude-Limits mit Prozent und Ende. Stopp ist noch ungetestet.
+- **Helligkeit und Lautstärke:** Große bunte Tasten mit Gesichtern. Antippen öffnet den Slider, halten und ziehen stellt direkt ein, mit Vibration bei jeder Stufe. Ein Tipp auf den Lautstärke-Slider schaltet stumm.
+- **Kamera:** Öffnet die Screenshot-Leiste von macOS.
+- **Alle Chats:** Links steht eine Taste je laufender Claude-Code-Sitzung auf diesem Mac. Ein Tipp darauf soll den Chat öffnen, das ist noch ungetestet. Sitzungen in der Cloud oder auf anderen Rechnern erscheinen nicht. In der Claude-App stehen dort Neuer Chat, neue Code-Sitzung, Stopp (ungetestet) und deine Limits, wenn Platz ist.
+- **Apples Tasten:** Helligkeit, Lautstärke und Screenshot von Apple lassen sich im Menü ausblenden. Beim Beenden holt NeoBar sie zurück.
 - **Vibration:** Der Motor im Trackpad klickt beim Antippen. Im Menü abschaltbar.
 - **Nutzung:** Zeigt, wie viel deiner Claude-Limits verbraucht ist. Braucht das Zusatzmodul unten.
 - **Wortvorschläge:** Drei Wörter beim Tippen, auf deinem Mac berechnet. Noch ein Test und deshalb ausgeschaltet. Einschalten im Menü unter „Wortvorschläge (Test)“.
-- **Musik:** Spotify und Apple Music. Gebaut, mit echter Wiedergabe noch ungetestet. YouTube Music über eine kleine Chrome-Erweiterung, in echtem Chrome noch ungetestet.
+- **Musik:** Spotify und Apple Music. Gebaut, mit echter Wiedergabe noch ungetestet. YouTube Music läuft über eine kleine Chrome-Erweiterung.
 
-Touch-Bar-Tasten anderer Apps funktionieren weiter. Eine offene NeoBar-Leiste verdeckt sie, nach dem Schließen sind sie wieder da.
+Die NeoBar-Leiste verdeckt die Touch-Bar-Tasten anderer Apps. Ein Tipp aufs Männchen holt sie nach vorn.
 
 ## Installieren
 

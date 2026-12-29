@@ -5,8 +5,10 @@ import TouchBarBridge
 public enum TouchFeedback: Sendable {
     /// A finger landed on one of our enabled buttons.
     case press
-    /// The long press that opens the layout bar was recognised. Follows the `.press` of the same touch.
+    /// A long press on the figure was recognised. Follows the `.press` of the same touch.
     case longPress
+    /// A slider passed one of its steps.
+    case tick
 }
 
 @MainActor public final class TouchBarPresenter: TouchBarPresenting, NowPlayingPresenting {
@@ -22,14 +24,16 @@ public enum TouchFeedback: Sendable {
     /// For haptic feedback. Only real touches cause it, never updates.
     public var onTouch: ((TouchFeedback) -> Void)?
 
-    /// Our own screenshot key beside the figure. For when Apple's keys are hidden.
-    public var showsCamera = false { didSet { strip?.showsCamera = showsCamera } }
+    /// A tap on the figure while our bar or the front app's keys show: the user wants the other one.
+    public var onToggleHome: (() -> Void)?
+    /// Leaves the space to the front app.
+    public var homeHidden = false { didSet { if homeHidden != oldValue { refresh() } } }
 
     /// False when this macOS version lacks a private call the add-on needs. Nothing is shown then.
     public static var isSupported: Bool { TBBridge.isSupported }
     public var isSupported: Bool { Self.isSupported }
 
-    enum Bar { case level, suggestions, layout, sessions, music, claude }
+    enum Bar { case suggestions, music, home }
 
     private static let trayID = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.claude")
     /// Must not equal trayID, see TBBridge.present.
@@ -40,27 +44,16 @@ public enum TouchFeedback: Sendable {
     private var words: [String] = []
     /// Runs while the suggestions bar stays up without words.
     private var hold: Timer?
-    private var layoutOpen = false
     private var musicOpen = false
     private var claudeActions: [ClaudeAction] = []
     private var chips: [ClaudeSessionChip] = []
     private var usage: ClaudeUsage?
-    private var sessionsOpen = false
-    /// The order is chosen once per opening.
-    private var sessionsNeedOrder = false
-    /// Closed by the user; holds until the actions go away, that is until Claude leaves the front.
-    private var claudeClosed = false
     private var track: NowPlayingInfo?
     private var artwork: ArtworkStyle?
     /// Player whose icon stands in for missing artwork; nil while real artwork shows.
     private var iconBundleID: String?
     private var companion: NSView?
     private var displayAsleep = false
-    /// The large slider, opened by dragging on the figure. Closes shortly after the last touch.
-    private var levelOpen: SystemLevel?
-    private var levelEnd: Timer?
-    /// Points of finger travel for the whole range; the figure sits near the end of the bar.
-    private static let dragSpan: CGFloat = 220
 
     // What is on the bar. At most one of our bars at a time.
     private var trayItem: NSCustomTouchBarItem?
@@ -72,12 +65,8 @@ public enum TouchFeedback: Sendable {
     // Built when first needed, then reused.
     private var bars: [Bar: NSTouchBar] = [:]
     private var suggestionButtons: [PillButton] = []
-    private var layoutSliders: [LevelSlider] = []
-    private var levelSlider: LevelSlider?
-    private var transportGroup: ButtonGroup?
     private var musicView: MusicView?
-    private var claudeView: ClaudeBarView?
-    private var sessionsView: SessionsBarView?
+    private var homeView: HomeBarView?
 
     public init() {}
 
@@ -88,16 +77,7 @@ public enum TouchFeedback: Sendable {
         let view = StripView()
         view.claude.onTap = { [weak self] in self?.figureTapped() }
         view.claude.onLongPress = { [weak self] in self?.longPressed() }
-        view.music.onTap = { [weak self] in self?.toggleMusic() }
-        view.music.onLongPress = { [weak self] in self?.longPressed() }
-        view.onDrag = { [weak self] in self?.figureDragged(leftHalf: $0, distance: $1, room: $2, phase: $3) }
-        view.camera.onTap = { [weak self] in
-            self?.strip?.snap()
-            SystemControls.screenshot()
-        }
-        view.camera.onLongPress = { [weak self] in self?.longPressed() }
-        view.showsCamera = showsCamera
-        for tile in [view.claude, view.music, view.camera] { tile.onTouch = { [weak self] in self?.onTouch?(.press) } }
+        view.claude.onTouch = { [weak self] in self?.onTouch?(.press) }
         let item = NSCustomTouchBarItem(identifier: Self.trayID)
         item.view = view
         guard TBBridge.addTrayItem(item) else { return }
@@ -124,12 +104,11 @@ public enum TouchFeedback: Sendable {
         center.addObserver(self, selector: #selector(displayWakes),
                            name: NSWorkspace.screensDidWakeNotification, object: nil)
         if let companion { view.claude.content = companion }
-        view.showMusic(artwork)
         refresh()
     }
 
     /// Puts `view` into the Claude button in place of the plain icon. Works before and after install().
-    /// The view is resized to the button: about 56 x 30 points, or 32 x 30 while music shares the slot.
+    /// The view is resized to the button, 56 to 71 x 30 points.
     public func setCompanionView(_ view: NSView) {
         companion = view
         strip?.claude.content = view
@@ -140,11 +119,8 @@ public enum TouchFeedback: Sendable {
         displayAsleep = false
         endHold()
         words = []
-        layoutOpen = false
         musicOpen = false
-        sessionsOpen = false
-        levelEnd?.invalidate()
-        levelOpen = nil
+        homeView?.closePanel()
         slotKeeper?.stop()
         slotKeeper = nil
         stripWatcher?.stop()
@@ -156,15 +132,11 @@ public enum TouchFeedback: Sendable {
         strip = nil
         bars = [:]
         suggestionButtons = []
-        layoutSliders = []
-        levelSlider = nil
-        transportGroup = nil
         musicView = nil
-        claudeView = nil
-        sessionsView = nil
+        homeView = nil
     }
 
-    // MARK: Suggestions and layout
+    // MARK: Suggestions
 
     public func showSuggestions(_ words: [String]) {
         let next = Array(words.filter { !$0.isEmpty }.prefix(Self.slots))
@@ -194,57 +166,9 @@ public enum TouchFeedback: Sendable {
         hold = nil
     }
 
-    public func showLayout() {
-        guard !layoutOpen else { return }
-        layoutOpen = true
-        refresh()
-    }
-
-    public func hideLayout() {
-        guard layoutOpen else { return }
-        layoutOpen = false
-        refresh()
-    }
-
     private func longPressed() {
         onTouch?(.longPress)
-        layoutOpen ? hideLayout() : showLayout()
-    }
-
-    // MARK: Brightness and volume
-
-    /// Left half of the slot: brightness, right half: volume. The finger may leave the figure.
-    func figureDragged(leftHalf: Bool, distance: CGFloat, room: CGFloat, phase: NSGestureRecognizer.State) {
-        switch phase {
-        case .began:
-            let level: SystemLevel = leftHalf ? .brightness : .volume
-            guard level.value != nil else { return }
-            levelEnd?.invalidate()
-            levelOpen = level
-            refresh()
-            levelSlider?.begin()
-        case .changed:
-            if levelOpen != nil { levelSlider?.drag(distance, span: Self.dragSpan, room: room) }
-        case .ended:
-            closeLevel(after: 2)
-        default:
-            // If macOS takes the touch away, the slider stays long enough to be used directly.
-            closeLevel(after: 4)
-        }
-    }
-
-    private func closeLevel(after delay: TimeInterval) {
-        guard levelOpen != nil else { return }
-        levelEnd?.invalidate()
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.levelOpen = nil
-                self?.refresh()
-            }
-        }
-        timer.tolerance = delay / 5
-        RunLoop.main.add(timer, forMode: .common)
-        levelEnd = timer
+        onClaude?()
     }
 
     // MARK: Music
@@ -260,7 +184,6 @@ public enum TouchFeedback: Sendable {
             artwork = nil
             iconBundleID = nil
             musicOpen = false
-            strip?.showMusic(nil)
         }
         refresh()
     }
@@ -284,16 +207,13 @@ public enum TouchFeedback: Sendable {
 
     private func applyArtwork() {
         guard let artwork else { return }
-        strip?.showMusic(artwork)
         musicView?.show(artwork)
+        refresh()
     }
 
-    /// Opens the large display, also when another bar the user opened is in front of it.
-    private func toggleMusic() {
+    private func openMusic() {
         guard track != nil else { return }
-        musicOpen = layoutOpen || sessionsOpen || !musicOpen
-        layoutOpen = false
-        sessionsOpen = false
+        musicOpen = true
         refresh()
     }
 
@@ -304,60 +224,32 @@ public enum TouchFeedback: Sendable {
 
     // MARK: Claude app
 
-    /// Actions to offer while the Claude app is in front. An empty array hides the bar.
+    /// Actions to offer while the Claude app is in front. Otherwise empty.
     public func showClaudeActions(_ actions: [ClaudeAction]) {
-        if actions.isEmpty { claudeClosed = false }
         guard actions != claudeActions else { return }
         claudeActions = actions
         refresh()
     }
 
-    /// The limits, for the free space of the Claude bar.
+    /// The limits, shown beside the actions.
     public func showUsage(_ new: ClaudeUsage?) {
         guard new != usage else { return }
         usage = new
-        if presented == .claude { refresh() }
+        if presented == .home { refresh() }
     }
 
     // MARK: Sessions
 
-    /// Sessions for the sessions bar and for the marks in the Claude bar. Does not open a bar.
+    /// The running chats.
     public func showSessionChips(_ chips: [ClaudeSessionChip]) {
         guard chips != self.chips else { return }
         self.chips = chips
-        if chips.isEmpty { sessionsOpen = false }
         refresh()
     }
 
-    /// Does nothing while there are no sessions.
-    public func openSessions() {
-        guard !chips.isEmpty, !sessionsOpen || layoutOpen else { return }
-        layoutOpen = false
-        sessionsOpen = true
-        sessionsNeedOrder = true
-        refresh()
-    }
-
-    public func closeSessions() {
-        guard sessionsOpen else { return }
-        sessionsOpen = false
-        refresh()
-    }
-
-    /// Sessions if something is going on, otherwise the Claude app. A second tap closes the sessions.
     func figureTapped() {
-        if sessionsOpen, !layoutOpen {
-            closeSessions()
-        } else if chips.contains(where: { $0.session.activity != .sleeping }) {
-            openSessions()
-        } else {
-            onClaude?()
-        }
-    }
-
-    func closeClaude() {
-        claudeClosed = true
-        refresh()
+        // While typing or in the large music display the first tap leads back to the usual bar.
+        if musicOpen, track != nil { closeMusic() } else { onToggleHome?() }
     }
 
     @objc private func displaySleeps() { displayAsleep = true; refresh() }
@@ -375,16 +267,12 @@ public enum TouchFeedback: Sendable {
 
     private var wanted: Bar? { trayItem == nil ? nil : choice }
 
-    /// Suggestions first, then a bar the user opened, then the Claude bar, which opens by itself.
+    /// Suggestions first, then the large music display, then our usual bar.
     /// nil: the front app has the space.
     var choice: Bar? {
-        if levelOpen != nil { return .level }
         if !words.isEmpty || hold != nil { return .suggestions }
-        if layoutOpen { return .layout }
-        if sessionsOpen, !chips.isEmpty { return .sessions }
         if musicOpen, track != nil { return .music }
-        if !claudeActions.isEmpty, !claudeClosed { return .claude }
-        return nil
+        return homeHidden ? nil : .home
     }
 
     /// Presents only when the kind of bar changes; new content goes into the views already on screen.
@@ -392,31 +280,22 @@ public enum TouchFeedback: Sendable {
         let wanted = self.wanted
         let bar = wanted.map(bar(for:))
         switch wanted {
-        case .level:
-            if let levelOpen { levelSlider?.level = levelOpen }
         case .suggestions:
             for (i, button) in suggestionButtons.enumerated() {
                 button.setWord(i < words.count ? words[i] : nil)
             }
-        case .layout:
-            let canPost = SystemControls.canPostKeys
-            // What cannot work yet is left out; the rest gets its room.
-            transportGroup?.isHidden = !canPost && track == nil
         case .music:
             if let track { musicView?.show(track) }
-        case .claude:
-            claudeView?.show(claudeActions)
-            claudeView?.show(chips)
-            claudeView?.show(usage)
-        case .sessions:
-            if sessionsNeedOrder { sessionsView?.arrange(chips) } else { sessionsView?.update(chips) }
-            sessionsNeedOrder = false
+        case .home:
+            homeView?.show(chips: chips)
+            homeView?.show(actions: claudeActions, usage: usage)
+            homeView?.show(track: track, artwork: artwork)
         case nil:
             break
         }
 
         if wanted != presented {
-            if wanted == .layout { layoutSliders.forEach { $0.refresh() } }
+            if wanted == .home { homeView?.refreshLevels() } else { homeView?.closePanel() }
             if let presented, let old = bars[presented] { _ = TBBridge.dismiss(old) }
             presented = nil
             if let bar, TBBridge.present(bar, identifier: Self.modalID) { presented = wanted }
@@ -430,12 +309,9 @@ public enum TouchFeedback: Sendable {
         if let bar = bars[kind] { return bar }
         let content: NSView
         switch kind {
-        case .level: content = makeLevel()
         case .suggestions: content = makeSuggestions()
-        case .layout: content = makeLayout()
         case .music: content = makeMusic()
-        case .claude: content = makeClaude()
-        case .sessions: content = makeSessions()
+        case .home: content = makeHome()
         }
         let id = NSTouchBarItem.Identifier("io.github.johannesjk.neobar.\(kind)")
         if let row = content as? NSStackView {
@@ -449,22 +325,6 @@ public enum TouchFeedback: Sendable {
         bar.defaultItemIdentifiers = [id]
         bars[kind] = bar
         return bar
-    }
-
-    private func makeSlider(_ level: SystemLevel) -> LevelSlider {
-        let slider = LevelSlider(level)
-        slider.onTouch = { [weak self] in self?.onTouch?(.press) }
-        return slider
-    }
-
-    private func makeLevel() -> NSView {
-        let slider = makeSlider(.volume)
-        slider.onUse = { [weak self] down in
-            if down { self?.levelEnd?.invalidate() } else { self?.closeLevel(after: 1.5) }
-        }
-        fillWidth(slider)
-        levelSlider = slider
-        return slider
     }
 
     private func makeSuggestions() -> NSView {
@@ -490,65 +350,16 @@ public enum TouchFeedback: Sendable {
         return view
     }
 
-    private func makeClaude() -> NSView {
-        let view = ClaudeBarView()
-        view.close.onPress = { [weak self] in self?.closeClaude() }
-        view.onAction = { [weak self] id in self?.onClaudeAction?(id) }
+    private func makeHome() -> NSView {
+        let view = HomeBarView()
         view.onTouch = { [weak self] in self?.onTouch?(.press) }
-        claudeView = view
+        view.onTick = { [weak self] in self?.onTouch?(.tick) }
+        view.onScreenshot = { SystemControls.screenshot() }
+        view.card.onOpen = { [weak self] in self?.openMusic() }
+        view.card.playPause.onPress = { [weak self] in self?.onPlayPause?() }
+        view.sessions.onSession = { [weak self] id in self?.onSession?(id) }
+        view.claude.onAction = { [weak self] id in self?.onClaudeAction?(id) }
+        homeView = view
         return view
-    }
-
-    private func makeSessions() -> NSView {
-        let view = SessionsBarView()
-        view.close.onPress = { [weak self] in self?.closeSessions() }
-        // Both bring Claude to the front, so the bar has done its job.
-        view.app.onPress = { [weak self] in
-            self?.closeSessions()
-            self?.onClaude?()
-        }
-        view.onSession = { [weak self] id in
-            self?.closeSessions()
-            self?.onSession?(id)
-        }
-        view.onTouch = { [weak self] in self?.onTouch?(.press) }
-        sessionsView = view
-        return view
-    }
-
-    func makeLayout() -> NSStackView {
-        /// Talks to the known player if there is one, otherwise sends the media key.
-        func player(_ symbol: String, _ label: String, _ key: SystemControls.MediaKey,
-                       _ callback: @escaping (TouchBarPresenter) -> (() -> Void)?) -> PillButton {
-            let button = PillButton(color: .pill)
-            button.setSymbol(symbol, label: label, tint: .musicTint)
-            button.onPress = { [weak self] in
-                if let self, self.track != nil, let action = callback(self) { action() } else { SystemControls.press(key) }
-            }
-            return button
-        }
-        let close = PillButton(symbol: "xmark", label: "Schließen", color: .pillStrong)
-        close.onPress = { [weak self] in self?.hideLayout() }
-        let shot = PillButton(symbol: "camera.viewfinder", label: "Bildschirmfoto")
-        shot.onPress = { [weak self] in
-            self?.hideLayout()
-            SystemControls.screenshot()
-        }
-        let transport = ButtonGroup([player("backward.fill", "Zurück", .previous) { $0.onPrevious },
-                                     player("playpause.fill", "Wiedergabe/Pause", .playPause) { $0.onPlayPause },
-                                     player("forward.fill", "Weiter", .next) { $0.onNext }])
-        let sliders = [makeSlider(.brightness), makeSlider(.volume)]
-        layoutSliders = sliders
-        transportGroup = transport
-
-        let row = NSStackView(views: [close] + sliders + [transport, shot])
-        row.orientation = .horizontal
-        row.distribution = .fill
-        row.spacing = 8
-        close.widthAnchor.constraint(equalToConstant: 40).isActive = true
-        for button in transport.buttons + [shot] { button.widthAnchor.constraint(equalToConstant: 48).isActive = true }
-        sliders[0].widthAnchor.constraint(equalTo: sliders[1].widthAnchor).isActive = true
-        fillWidth(row)
-        return row
     }
 }

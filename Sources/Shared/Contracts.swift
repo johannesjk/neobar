@@ -41,6 +41,4 @@ public protocol SuggestionProviding: AnyObject {
     func uninstall()
     /// Empty array hides the suggestion bar and gives the space back to the front app.
     func showSuggestions(_ words: [String])
-    func showLayout()
-    func hideLayout()
 }

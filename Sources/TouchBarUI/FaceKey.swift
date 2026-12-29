@@ -1,0 +1,198 @@
+import AppKit
+import QuartzCore
+
+/// A large coloured key with a little character on it. Tells a tap from a slide: a finger that rests
+/// for a moment or moves sideways slides, and may then leave the key.
+final class FaceKey: NSView {
+    enum Slide { case began, moved(CGFloat), ended }
+
+    var onTouch: (() -> Void)?
+    var onTap: (() -> Void)?
+    /// Set for keys that can slide. Distances count from where the finger landed.
+    var onSlide: ((Slide) -> Void)?
+
+    private let ground = CAGradientLayer()
+    private let picture = CALayer()
+    private let light = CALayer()
+    private let pictureSize: CGSize
+
+    private var touchID: (any NSObjectProtocol)?
+    private(set) var startX: CGFloat = 0
+    private var sliding = false
+    private var hold: Timer?
+
+    private static let holdTime: TimeInterval = 0.22
+    private static let slop: CGFloat = 5
+
+    init(colors: [CGColor], label: String, pictureSize: CGSize = CGSize(width: 30, height: 30)) {
+        self.pictureSize = pictureSize
+        super.init(frame: NSRect(x: 0, y: 0, width: 72, height: 30))
+        allowedTouchTypes = .direct
+        wantsLayer = true
+        layer?.roundCorners(10)
+        layer?.masksToBounds = true
+        ground.colors = colors
+        ground.startPoint = CGPoint(x: 0, y: 0.5)
+        ground.endPoint = CGPoint(x: 1, y: 0.5)
+        picture.contentsScale = 2
+        light.backgroundColor = .white
+        light.opacity = 0
+        [ground, picture, light].forEach { layer?.addSublayer($0) }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ image: CGImage?) { withoutAnimation { picture.contents = image } }
+
+    override func layout() {
+        super.layout()
+        withoutAnimation {
+            ground.frame = bounds
+            light.frame = bounds
+            picture.bounds = CGRect(origin: .zero, size: pictureSize)
+            picture.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+    }
+
+    // MARK: Touches
+
+    override func touchesBegan(with event: NSEvent) {
+        guard touchID == nil, let touch = event.touches(matching: .began, in: self).first else { return }
+        touchID = touch.identity
+        startX = touch.location(in: self).x
+        sliding = false
+        onTouch?()
+        withoutAnimation { light.opacity = 0.22 }
+        guard onSlide != nil else { return }
+        let timer = Timer(timeInterval: Self.holdTime, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.beginSlide() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        hold = timer
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        guard let touch = event.touches(matching: .moved, in: self).first(where: { $0.identity.isEqual(touchID) }) else { return }
+        let distance = touch.location(in: self).x - startX
+        if !sliding, onSlide != nil, abs(distance) > Self.slop { beginSlide() }
+        if sliding { onSlide?(.moved(distance)) }
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        guard event.touches(matching: .ended, in: self).contains(where: { $0.identity.isEqual(touchID) }) else { return }
+        finish(tap: true)
+    }
+
+    override func touchesCancelled(with event: NSEvent) { finish(tap: false) }
+
+    private func beginSlide() {
+        guard touchID != nil, !sliding else { return }
+        sliding = true
+        hold?.invalidate()
+        onSlide?(.began)
+    }
+
+    private func finish(tap: Bool) {
+        guard touchID != nil else { return }
+        touchID = nil
+        hold?.invalidate()
+        hold = nil
+        withoutAnimation { light.opacity = 0 }
+        if sliding {
+            sliding = false
+            onSlide?(.ended)
+        } else if tap {
+            hop()
+            onTap?()
+        }
+    }
+
+    // MARK: Short animations, each plays once
+
+    private var mayMove: Bool { window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    func hop() {
+        guard mayMove else { return }
+        picture.add(bounce(from: 0.7), forKey: "hop")
+    }
+
+    /// The camera's flash.
+    func flash() {
+        guard mayMove else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0
+        fade.duration = 0.4
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        light.add(fade, forKey: "flash")
+    }
+
+    func play(_ images: [CGImage?], times: [NSNumber], duration: TimeInterval) {
+        guard mayMove else { return }
+        let film = CAKeyframeAnimation(keyPath: "contents")
+        film.values = images.compactMap { $0 }
+        film.keyTimes = times
+        film.calculationMode = .discrete
+        film.duration = duration
+        picture.add(film, forKey: "film")
+    }
+}
+
+func bounce(from scale: CGFloat) -> CASpringAnimation {
+    let spring = CASpringAnimation(keyPath: "transform.scale")
+    spring.fromValue = scale
+    spring.toValue = 1
+    spring.damping = 9
+    spring.stiffness = 320
+    spring.mass = 0.8
+    spring.duration = 0.45
+    return spring
+}
+
+/// The camera character, 40 x 30 points at 2x.
+enum CameraFace {
+    static let size = CGSize(width: 40, height: 30)
+    static let colors = [CGColor(srgbRed: 0.10, green: 0.62, blue: 0.66, alpha: 1),
+                         CGColor(srgbRed: 0.36, green: 0.84, blue: 0.62, alpha: 1)]
+
+    static func draw(open: Bool) -> CGImage? {
+        guard let c = CGContext(data: nil, width: 80, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.scaleBy(x: 2, y: 2)
+        c.setLineCap(.round)
+        func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: 1) }
+        func box(_ rect: CGRect, _ radius: CGFloat, _ color: CGColor) {
+            c.setFillColor(color)
+            c.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            c.fillPath()
+        }
+        func disc(_ r: CGFloat, _ x: CGFloat, _ y: CGFloat, _ color: CGColor) {
+            c.setFillColor(color)
+            c.fillEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+        }
+        let ink = rgb(0.07, 0.17, 0.22)
+        box(CGRect(x: 7, y: 22, width: 8, height: 6), 2, rgb(1, 0.80, 0.32))
+        box(CGRect(x: 2, y: 2, width: 36, height: 23), 6, rgb(1, 0.97, 0.91))
+        disc(1.8, 33, 20, rgb(1, 0.45, 0.42))
+        c.setStrokeColor(ink)
+        if open {
+            disc(8, 20, 14.5, ink)
+            disc(5.4, 20, 14.5, rgb(0.20, 0.55, 0.72))
+            disc(3, 20, 14.5, ink)
+            disc(1.7, 22, 16.8, rgb(1, 1, 1))
+        } else {
+            c.setLineWidth(2.4)
+            c.move(to: CGPoint(x: 13.5, y: 15))
+            c.addQuadCurve(to: CGPoint(x: 26.5, y: 15), control: CGPoint(x: 20, y: 9))
+            c.strokePath()
+        }
+        // Cheeks.
+        disc(1.9, 7.5, 9, rgb(1, 0.68, 0.62))
+        disc(1.9, 32.5, 9, rgb(1, 0.68, 0.62))
+        return c.makeImage()
+    }
+}

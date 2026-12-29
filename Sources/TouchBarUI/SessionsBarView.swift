@@ -16,6 +16,7 @@ final class SessionsBarView: NSView {
     private static let sideWidth: CGFloat = 40
     private static let moreWidth: CGFloat = 30
     private static let widest: CGFloat = 210
+    private static let narrowest: CGFloat = 112
 
     var onSession: ((String) -> Void)?
     var onTouch: (() -> Void)? {
@@ -24,8 +25,20 @@ final class SessionsBarView: NSView {
     let close = PillButton(symbol: "xmark", label: "Schließen", color: .pillStrong)
     let app = PillButton(symbol: "sparkle", label: "Claude öffnen", color: .claudeWarm)
 
+    /// Without its own side buttons, inside the home bar.
+    var isEmbedded = false {
+        didSet {
+            close.isHidden = isEmbedded
+            app.isHidden = isEmbedded
+            needsLayout = true
+        }
+    }
+    private var side: CGFloat { isEmbedded ? 0 : Self.sideWidth + Self.gap }
+
     private let more = NSTextField(labelWithString: "")
     private var slots: [Slot] = []
+    private var known: [ClaudeSessionChip] = []
+    private var arrangedWidth: CGFloat = 0
     /// Chips the widths were chosen for.
     private var planned = 1
 
@@ -45,14 +58,18 @@ final class SessionsBarView: NSView {
     func arrange(_ chips: [ClaudeSessionChip]) {
         slots.forEach { $0.button.removeFromSuperview() }
         slots = []
-        planned = min(max(chips.count, 1), Self.limit)
-        for chip in SessionLook.sorted(chips).prefix(Self.limit) { append(chip) }
+        let fitting = isEmbedded ? max(1, min(Self.limit, Int((room + Self.gap) / (Self.narrowest + Self.gap)))) : Self.limit
+        planned = min(max(chips.count, 1), fitting)
+        known = chips
+        arrangedWidth = bounds.width
+        for chip in SessionLook.sorted(chips).prefix(planned) { append(chip) }
         countHidden(chips)
         needsLayout = true
     }
 
     /// Updates in place. An ended session leaves its chip dimmed; a new one goes to the end if there is room.
     func update(_ chips: [ClaudeSessionChip]) {
+        known = chips
         for i in slots.indices {
             if let chip = chips.first(where: { $0.id == slots[i].chip.id }) {
                 guard chip != slots[i].chip || slots[i].gone else { continue }
@@ -112,7 +129,7 @@ final class SessionsBarView: NSView {
 
     /// Room for chips; the places of "+n" and the side buttons are always kept.
     private var room: CGFloat {
-        max(0, bounds.width - 2 * (Self.sideWidth + Self.gap) - Self.moreWidth)
+        max(0, bounds.width - 2 * side - Self.moreWidth)
     }
     private var chipWidth: CGFloat {
         max(1, min(Self.widest, (room - CGFloat(planned - 1) * Self.gap) / CGFloat(planned)).rounded(.down))
@@ -123,14 +140,16 @@ final class SessionsBarView: NSView {
 
     override func layout() {
         super.layout()
+        // Music came or went, so another number of chips fits.
+        if isEmbedded, bounds.width != arrangedWidth, !known.isEmpty { arrange(known) }
         let height = bounds.height
         close.frame = NSRect(x: 0, y: 0, width: Self.sideWidth, height: height)
         app.frame = NSRect(x: bounds.width - Self.sideWidth, y: 0, width: Self.sideWidth, height: height)
         let lineHeight = more.intrinsicContentSize.height
-        more.frame = NSRect(x: app.frame.minX - Self.gap - Self.moreWidth, y: ((height - lineHeight) / 2).rounded(),
+        more.frame = NSRect(x: bounds.width - side - Self.moreWidth, y: ((height - lineHeight) / 2).rounded(),
                             width: Self.moreWidth, height: lineHeight)
         for (i, slot) in slots.enumerated() {
-            slot.button.frame = NSRect(x: Self.sideWidth + Self.gap + CGFloat(i) * (chipWidth + Self.gap), y: 0,
+            slot.button.frame = NSRect(x: side + CGFloat(i) * (chipWidth + Self.gap), y: 0,
                                        width: chipWidth, height: height)
         }
     }

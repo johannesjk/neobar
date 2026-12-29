@@ -10,19 +10,19 @@ A small native add-on for the MacBook Pro Touch Bar. [Deutsche Fassung](README.d
 
 | Feature | State |
 |---|---|
-| **Companion:** a little flower pot that shows whether Claude is thinking, working, done or waiting for you. Long press opens the controls | works |
-| **Project at a glance:** every project has its own colour. When something changes, the pot takes that colour and briefly shows the project name and the state. If Claude asks you something, it stays until you have answered | new, being tested |
-| **All chats:** a tap shows one button per Claude Code session running on this Mac, with project and chat title if there is one. Tapping it should open that chat. With nothing running, the tap opens the Claude app. Sessions in the cloud or on other machines do not appear | new, opening a chat is untested |
-| **Brightness and volume:** drag sideways on the companion. Starting on its left half sets the brightness, on its right half the volume. A colourful slider opens, with a face that plays along | new, gesture being tested |
-| **Controls:** both sliders, media buttons and screenshot in one bar. Tapping the volume slider mutes. Apple's own brightness, volume and screenshot buttons can be hidden from the menu; a little camera beside the companion then opens the same screenshot toolbar. Quitting NeoBar brings Apple's buttons back | new, being tested |
-| **Claude bar:** new chat, new Code session, stop, and one mark per running session while the Claude app is in front, with your limits beside them | works; stop is untested |
+| **Companion:** a little flower pot at the right end shows whether Claude is thinking, working, done or waiting for you, and how much of your limits is used. A tap switches between NeoBar's bar and the front app's own keys, remembered per app. A long press opens Claude | new, being tested |
+| **Project at a glance:** every project has its own colour. When something changes, the pot takes that colour and briefly shows the project name and the state. If Claude asks you something, it stays until you have answered | works |
+| **Brightness and volume:** large colourful keys with faces. Tap opens the slider, press and slide sets the level in one movement, with a haptic tick per step. Tapping the volume slider mutes | new, being tested |
+| **Camera:** opens the macOS screenshot toolbar | new, being tested |
+| **All chats:** one key per Claude Code session running on this Mac. In the Claude app: new chat, new Code session, stop, and your limits if there is room. Sessions in the cloud or on other machines do not appear | opening a chat and stop are untested |
+| **Apple's keys:** brightness, volume and screenshot can be hidden from the menu. Quitting NeoBar brings them back | works |
 | **Haptics:** the trackpad motor clicks when you tap the Touch Bar | works, can be switched off |
 | **Usage:** how much of your Claude limits is used | needs the optional module below |
 | **Word suggestions:** three words while you type, computed on your Mac | experimental and off by default; switch it on in the menu |
 | **Now playing:** Spotify and Apple Music | built, not yet tested with real playback |
-| **YouTube Music** through a small Chrome extension | built, not yet tested in real Chrome |
+| **YouTube Music** through a small Chrome extension | works |
 
-Controls that other apps put on the Touch Bar keep working. While a NeoBar bar is open it covers them; close it and they are back.
+NeoBar's bar covers the controls other apps put on the Touch Bar. A tap on the companion brings them to the front.
 
 ## Install
 
